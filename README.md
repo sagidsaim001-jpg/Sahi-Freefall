@@ -68,6 +68,10 @@ text provider and defaults for the others. To test just one model, use
 `freefall doctor --ping --ping-spec gemini:YOUR_MODEL_ID`. A ping that returns no text within
 20 tokens is inconclusive about model access and appears as a failed check.
 
+## Android port (experimental)
+
+This fork adds a separate native Android client in [android/](android/) for an initial ARM32 build. It includes one-shot user-approved screen capture, Android speech input, an OpenAI-compatible provider connection, and reviewed Accessibility actions. It is not yet feature-equivalent to the desktop app; see [ANDROID_PORT.md](ANDROID_PORT.md) for setup, current capabilities and limitations. The ARM32 debug APK is built by the [Android ARM32 APK workflow](.github/workflows/android-arm32.yml).
+
 ## How it works
 
 <p align="center">
