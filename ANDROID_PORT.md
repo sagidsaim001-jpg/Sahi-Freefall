@@ -5,7 +5,7 @@ This repository keeps the original desktop application intact and adds a separat
 ## What this Android port currently implements
 
 - Native Android app shell (Kotlin), minimum Android 8.0 / API 26.
-- ARM32-only APK targeting `armeabi-v7a`, for the initial Infinix Android 13 device target.
+- Initial target: ARM32 (`armeabi-v7a`) Android phones, including the Infinix Android 13 device class. The current app has no bundled native `.so` libraries, so its DEX code is architecture-neutral; actual device installation still needs testing.
 - OpenAI-compatible Chat Completions connection. Configure the HTTPS API base URL, model and provider key in the app.
 - Provider key encryption with Android Keystore AES-GCM. The key is not committed to this repository.
 - Voice input through the Android speech-recognition activity.
@@ -30,7 +30,7 @@ This is an initial native Android port, not a byte-for-byte or feature-for-featu
 
 ## Build
 
-The workflow `.github/workflows/android-arm32.yml` builds:
+The workflow `.github/workflows/android-arm32.yml` builds an Android debug APK for the ARM32 phone target:
 
 ```text
 android/app/build/outputs/apk/debug/app-debug.apk
