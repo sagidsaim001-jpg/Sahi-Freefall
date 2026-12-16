@@ -35,7 +35,7 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
-          curl -fsSLo /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
           mkdir -p "$HOME/.gradle/distributions"
           unzip -q /tmp/gradle.zip -d "$HOME/.gradle/distributions"
           echo "$HOME/.gradle/distributions/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
