@@ -103,6 +103,12 @@ class AgentAccessibilityService : AccessibilityService() {
             Toast.makeText(this, "No focused text field. Tap the field first.", Toast.LENGTH_SHORT).show()
             return
         }
+        // Never type into password or secure fields, even if a model suggests it.
+        if (focused.isPassword) {
+            focused.recycle()
+            Toast.makeText(this, "Text entry is blocked in password or secure fields.", Toast.LENGTH_LONG).show()
+            return
+        }
         val arguments = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value.take(280))
         }
