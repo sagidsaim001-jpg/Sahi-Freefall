@@ -40,6 +40,11 @@ jobs:
           unzip -q /tmp/gradle.zip -d "$HOME/.gradle/distributions"
           echo "$HOME/.gradle/distributions/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          # Hosted runners may default to a newer JDK than Kotlin 2.0 supports.
+          JDK_HOME="${JAVA_HOME_17_X64:-}"
+          test -d "$JDK_HOME"
+          echo "JAVA_HOME=$JDK_HOME" >> "$GITHUB_ENV"
+          echo "$JDK_HOME/bin" >> "$GITHUB_PATH"
 
       - name: Build ARM32 debug APK
         run: gradle --no-daemon --stacktrace -p android :app:assembleDebug
