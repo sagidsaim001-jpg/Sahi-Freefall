@@ -82,8 +82,21 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
             label = { Text(if (saved) "Gemini API key (saved; type to replace)" else "Gemini API key") },
             visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                TextButton(onClick = { showApiKey = !showApiKey }) {
-                    Text(if (showApiKey) "Hide" else "Show")
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = {
+                        val pasted = clipboard.getText()?.text.orEmpty()
+                        if (pasted.isNotBlank()) {
+                            key = pasted.trim()
+                            result = "Clipboard content pasted. Tap Save and test to verify the API key."
+                        } else {
+                            result = "Clipboard is empty. Copy your API key first."
+                        }
+                    }) {
+                        Text("📋")
+                    }
+                    TextButton(onClick = { showApiKey = !showApiKey }) {
+                        Text(if (showApiKey) "Hide" else "Show")
+                    }
                 }
             },
         )
