@@ -99,7 +99,8 @@ class OverlayController(private val service: AccessibilityService) {
     // ---- floating orb and panel ----
 
     fun render(state: UiState, showOrb: Boolean) {
-        if (state.interaction) {
+        // On a phone the indicator also shows while the microphone is on from inside the app.
+        if (state.interaction || (!tv && state.micOn)) {
             removeOrb()
             val p = panel ?: addPanel() ?: return
             p.update(state)
@@ -192,7 +193,7 @@ class OverlayController(private val service: AccessibilityService) {
             runCatching { windows.updateViewLayout(view, p) }
         }
         panel?.let { current ->
-            current.params.width = panelWidth()
+            if (tv) current.params.width = panelWidth()
             runCatching { windows.updateViewLayout(current.root, current.params) }
         }
     }
@@ -217,7 +218,8 @@ class OverlayController(private val service: AccessibilityService) {
                 ?: state.transcript.takeIf { it.isNotEmpty() && phase != OrbPhase.COMPLETED && state.reply.isEmpty() }?.let { "“$it”" }
                 ?: state.reply.takeIf { it.isNotEmpty() }
                 ?: state.status
-            mic.text = if (state.micOn) "● Mic on" else "○ Mic off"
+            mic.text = if (!tv) "● " else if (state.micOn) "● Mic on" else "○ Mic off"
+            if (!tv) mic.visibility = if (state.micOn) View.VISIBLE else View.GONE
             mic.setTextColor(if (state.micOn) Color.rgb(244, 63, 94) else Color.rgb(138, 155, 190))
             openButton.visibility = if (phase == OrbPhase.ERROR) View.VISIBLE else View.GONE
             setFocusable(tv && !state.busy && state.confirmation == null && !state.completed)
@@ -233,7 +235,78 @@ class OverlayController(private val service: AccessibilityService) {
         }
     }
 
-    private fun addPanel(): Panel? {
+    private fun addPanel(): Panel? = if (tv) addTvPanel() else addCompactPanel()
+
+    /** Phone: a small blob, a status pill with Stop, and the words in tiny text, top centre. */
+    private fun addCompactPanel(): Panel? {
+        val controller = JarvisApp.controller(service)
+        val dark = Color.argb(230, 12, 18, 34)
+        val root = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        fun below() = LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(4) }
+        fun small(view: Button) = view.apply {
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            textSize = 11f
+        }
+
+        val icon = newOrb().apply { blob = true }
+        root.addView(icon, LinearLayout.LayoutParams(dp(52), dp(52)))
+
+        val pill = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(2), dp(3), dp(2))
+            background = background(dark, Color.rgb(34, 211, 238))
+        }
+        val mic = label(9f, Color.rgb(244, 63, 94))
+        val title = label(12f, Color.WHITE)
+        val stopButton = small(button("■", Color.rgb(176, 32, 56)) { controller.stopByUser() })
+        stopButton.contentDescription = "Stop"
+        pill.addView(mic)
+        pill.addView(title)
+        pill.addView(stopButton, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) })
+        root.addView(pill, below())
+
+        val detail = label(11f, Color.WHITE).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.START
+            maxWidth = dp(260)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+            background = background(dark, Color.TRANSPARENT)
+        }
+        root.addView(detail, below())
+
+        val openButton = small(button("Open app", Color.rgb(55, 65, 90)) {
+            controller.stopByUser()
+            runCatching { service.startActivity(Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        })
+        openButton.visibility = View.GONE
+        root.addView(openButton, LinearLayout.LayoutParams(dp(92), dp(36)).apply { topMargin = dp(4) })
+
+        val p = params(WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        p.y = dp(8)
+        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton))
+    }
+
+    private fun attach(root: LinearLayout, p: WindowManager.LayoutParams, built: Panel): Panel? {
+        if (!runCatching { windows.addView(root, p) }.isSuccess) return null
+        if (passThrough) root.visibility = View.INVISIBLE
+        root.alpha = 0f
+        root.scaleX = 0.92f
+        root.scaleY = 0.92f
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
+        return built.also { panel = it }
+    }
+
+    private fun addTvPanel(): Panel? {
         val controller = JarvisApp.controller(service)
         val root = object : LinearLayout(service) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -279,13 +352,7 @@ class OverlayController(private val service: AccessibilityService) {
         val p = params(panelWidth(), if (tv) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         p.x = if (tv) dp(32) else 0
         p.y = dp(if (tv) 32 else 8)
-        if (!runCatching { windows.addView(root, p) }.isSuccess) return null
-        if (passThrough) root.visibility = View.INVISIBLE
-        root.alpha = 0f
-        root.scaleX = 0.92f
-        root.scaleY = 0.92f
-        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
-        return Panel(root, p, icon, title, detail, mic, stopButton, openButton).also { panel = it }
+        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton))
     }
 
     private fun removePanel() {

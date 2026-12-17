@@ -76,6 +76,14 @@ class OverlayControllerTest {
         assertFalse(overlay.isPointerShowing)
     }
 
+    @Test fun theMicrophoneAloneShowsTheCompactIndicatorOnAPhone() {
+        val overlay = OverlayController(service())
+        overlay.render(UiState(micOn = true), showOrb = true)
+        assertTrue(overlay.isPanelShowing)
+        overlay.render(UiState(), showOrb = true)
+        assertFalse(overlay.isPanelShowing)
+    }
+
     @Test fun stoppingTaskControlsKeepsTheOrb() {
         val overlay = OverlayController(service())
         overlay.render(UiState(), showOrb = true)

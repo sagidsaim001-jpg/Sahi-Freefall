@@ -21,6 +21,10 @@ import kotlin.math.sin
  * It redraws at about 12 frames a second when idle and 30 while working; with eco on, idle is static.
  */
 class OrbView(context: Context, private val level: () -> Float, private val eco: () -> Boolean) : View(context) {
+    /** Draws the small liquid blob used by the compact phone indicator instead of the orb. */
+    var blob = false
+    private val outline = Path()
+
     var phase: OrbPhase = OrbPhase.IDLE
         set(value) {
             if (field != value) {
@@ -68,6 +72,11 @@ class OrbView(context: Context, private val level: () -> Float, private val eco:
         val time = if (animate) SystemClock.uptimeMillis() else 0L
         val breath = sin((time % 2600) / 2600.0 * 2 * PI).toFloat()
         val volume = if (phase == OrbPhase.LISTENING) (level() * 7f).coerceIn(0f, 1f) else 0f
+        if (blob) {
+            drawBlob(canvas, cx, cy, half, time, volume)
+            if (animate && phase != OrbPhase.ERROR) postInvalidateDelayed(33L)
+            return
+        }
         val core = half * (0.62f + 0.025f * breath + 0.07f * volume)
 
         paint.style = Paint.Style.FILL
@@ -166,7 +175,38 @@ class OrbView(context: Context, private val level: () -> Float, private val eco:
         if (animate && phase != OrbPhase.ERROR) postInvalidateDelayed(if (phase == OrbPhase.IDLE) 80L else 33L)
     }
 
+    /** A soft shape that ripples with the voice, with three level bars inside. */
+    private fun drawBlob(canvas: Canvas, cx: Float, cy: Float, half: Float, time: Long, volume: Float) {
+        val t = time / 420.0
+        outline.reset()
+        for (i in 0..BLOB_POINTS) {
+            val a = i * 2 * PI / BLOB_POINTS
+            val ripple = sin(2 * a + t) * 0.6 + sin(3 * a - t * 1.4) * 0.4
+            val r = half * (0.78f + (0.05f + 0.12f * volume) * ripple.toFloat())
+            val x = cx + r * cos(a).toFloat()
+            val y = cy + r * sin(a).toFloat()
+            if (i == 0) outline.moveTo(x, y) else outline.lineTo(x, y)
+        }
+        outline.close()
+        paint.style = Paint.Style.FILL
+        paint.shader = body
+        canvas.drawPath(outline, paint)
+        paint.shader = null
+
+        paint.color = Color.WHITE
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = half * 0.11f
+        for (i in -1..1) {
+            val wave = (sin(time / 120.0 + i * 1.9) + 1).toFloat() / 2f
+            val length = half * (0.08f + 0.26f * wave * (0.2f + 0.8f * volume))
+            val x = cx + i * half * 0.24f
+            canvas.drawLine(x, cy - length, x, cy + length, paint)
+        }
+    }
+
     private companion object {
+        const val BLOB_POINTS = 60
         const val BARS = 24
         val CYAN = 0xFF22D3EE.toInt()
         val BLUE = 0xFF3B82F6.toInt()
