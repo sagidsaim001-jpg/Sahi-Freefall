@@ -2,7 +2,9 @@ package com.sajid.freefall
 
 import android.Manifest
 import android.app.Application
+import android.os.Bundle
 import android.os.Looper
+import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import com.sajid.freefall.agent.AgentController
 import com.sajid.freefall.core.OfflineBrain
@@ -12,6 +14,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSpeechRecognizer
+import java.time.Duration
 
 /** Mode switching inside the app on a simulated Android. Real networks and speech are not tested. */
 @RunWith(RobolectricTestRunner::class)
@@ -64,13 +69,26 @@ class OfflineModeTest {
         assertTrue(controller.state.value.reply.startsWith("Yeh nahi hua."))
     }
 
-    @Test fun aDeviceWithoutARecogniserSaysSo() {
+    private fun wait(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+
+    private fun recogniser() = Shadow.extract<ShadowSpeechRecognizer>(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+
+    /** Results and errors are injected into a simulated recogniser; no audio is involved. */
+    @Test fun theDeviceRecogniserDrivesOfflineModeAndItsErrorsAreShown() {
         shadowOf(app()).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val controller = controller()
+        controller.settings.voiceReplies = false
         controller.onConnectivity(false)
         controller.startVoice()
         controller.onVoiceServiceReady()
-        idle()
+        wait(1)
+        assertTrue(controller.state.value.micOn)
+        val heard = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("तुम्हें किसने बनाया")) }
+        recogniser().triggerOnResults(heard)
+        wait(1)
+        assertEquals(OfflineBrain.CREATOR, controller.state.value.reply)
+        recogniser().triggerOnError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        wait(1)
         assertFalse(controller.state.value.micOn)
         assertNotNull(controller.state.value.error)
     }
