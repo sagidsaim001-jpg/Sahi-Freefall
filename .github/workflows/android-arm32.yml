@@ -72,7 +72,7 @@ jobs:
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           test -s "$APK"
-          "$TOOLS/apksigner" verify --verbose "$APK"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$TOOLS/aapt2" dump badging "$APK" | tee badging.txt | grep -E "^(package|sdkVersion|targetSdkVersion|application-label:|native-code)"
           grep -q "name='com.sajid.freefall.debug'" badging.txt
           # Every native library must be 32-bit ARM, and each one must really be a 32-bit ARM ELF.
