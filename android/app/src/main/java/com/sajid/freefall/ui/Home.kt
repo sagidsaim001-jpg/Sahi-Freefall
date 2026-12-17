@@ -66,7 +66,7 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
             if (state.screenOn) controller.stopScreen() else askScreen()
         }
         Text(
-            if (!state.screenControl) "Press Start, then turn on SAJI JARVIS in Accessibility. This is needed only once."
+            if (!state.screenControl) "Press Start, then turn on SAiM in Accessibility. This is needed only once."
             else state.status,
             color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center,
         )
@@ -101,16 +101,20 @@ private fun Header(state: UiState, model: String, eco: Boolean) {
         ConnectionState.Connecting -> "Connecting" to Amber
         is ConnectionState.Reconnecting -> "Reconnecting" to Amber
         is ConnectionState.Failed -> c.kind.title to Danger
-        ConnectionState.Disconnected -> "Offline" to Muted
+        ConnectionState.Disconnected -> (if (state.offline) "No internet" else "Ready") to Muted
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("SAJI JARVIS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 3.sp)
+            Text("SAiM", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 3.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(color))
                 Spacer(Modifier.width(6.dp))
                 Text("$label · $model${if (eco) " · eco" else ""}", fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Text(
+                if (state.offline) "OFFLINE MODE" else "ONLINE MODE",
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (state.offline) Amber else Mint,
+            )
             if (state.micOn || state.screenOn) {
                 Text(
                     listOfNotNull(

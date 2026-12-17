@@ -31,15 +31,15 @@ object Notifications {
         return Notification.Action.Builder(null, label, pending).build()
     }
 
-    fun voice(context: Context): Notification = builder(context)
-        .setContentTitle("SAJI JARVIS is listening")
-        .setContentText("Your microphone is streaming to Gemini.")
+    fun voice(context: Context, offline: Boolean = false): Notification = builder(context)
+        .setContentTitle("SAiM is listening")
+        .setContentText(if (offline) "Offline mode: speech is handled by this device." else "Your microphone is streaming to Gemini.")
         .addAction(action(context, "Stop task", Intent(context, VoiceSessionService::class.java).setAction(VoiceSessionService.ACTION_STOP_TASK), 1))
         .addAction(action(context, "End session", Intent(context, VoiceSessionService::class.java).setAction(VoiceSessionService.ACTION_END), 2))
         .build()
 
     fun screen(context: Context): Notification = builder(context)
-        .setContentTitle("SAJI JARVIS can see your screen")
+        .setContentTitle("SAiM can see your screen")
         .setContentText("Screen sharing is on.")
         .addAction(action(context, "Stop sharing", Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP), 3))
         .build()

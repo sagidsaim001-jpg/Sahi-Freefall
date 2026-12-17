@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SAJI JARVIS</string>
-    <string name="accessibility_service_description">Lets SAJI JARVIS read the visible screen and tap, scroll, type and navigate when you ask. Sensitive actions need your confirmation. Password fields are never read or filled. On Android TV it also listens for the one remote button you assign.</string>
+    <string name="app_name">SAiM</string>
+    <string name="accessibility_service_description">Lets SAiM read the visible screen and tap, scroll, type and navigate when you ask. Sensitive actions need your confirmation. Password fields are never read or filled. On Android TV it also listens for the one remote button you assign.</string>
 </resources>

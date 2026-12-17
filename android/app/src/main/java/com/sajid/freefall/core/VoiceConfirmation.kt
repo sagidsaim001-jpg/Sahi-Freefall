@@ -3,7 +3,7 @@ package com.sajid.freefall.core
 enum class VoiceAnswer { YES, NO, UNCLEAR }
 
 /**
- * Understands the answer to Jarvis's own confirmation prompt. Only a whole utterance that is
+ * Understands the answer to SAiM's own confirmation prompt. Only a whole utterance that is
  * clearly a yes counts as consent; everything else is a no or unclear.
  */
 object ConfirmationParser {
@@ -18,7 +18,7 @@ object ConfirmationParser {
         "no thanks", "dont", "don t", "do not", "cancel", "rehne do", "नहीं", "नही", "ना", "नहीं नहीं", "मत करो",
         "نہیں", "نہیں نہیں", "مت کرو", "नो",
     )
-    private val filler = setOf("jarvis", "saji", "ji", "जी", "جی", "please", "plz", "um", "uh", "hmm", "जार्विस")
+    private val filler = setOf("saim", "saaim", "सैम", "साइम", "سائم", "ji", "जी", "جی", "please", "plz", "um", "uh", "hmm")
 
     fun parse(text: String): VoiceAnswer {
         val words = text.lowercase()
@@ -36,7 +36,7 @@ object ConfirmationParser {
 
 /**
  * Collects the transcript pieces of one spoken answer and judges them once the speaker pauses.
- * Pieces that arrive before [openAt] are dropped: they belong to the command, or to Jarvis's own voice.
+ * Pieces that arrive before [openAt] are dropped: they belong to the command, or to SAiM's own voice.
  */
 class VoiceAnswerBuffer(private var openAt: Long, private val settleMs: Long = 800) {
     private var text = ""

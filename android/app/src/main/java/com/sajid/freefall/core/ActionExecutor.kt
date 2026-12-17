@@ -76,7 +76,7 @@ class ActionExecutor(
             }
             return extras?.perform(call) ?: ToolResult.fail("That control is not available.")
         }
-        if (!device.isReady()) return ToolResult.fail("Screen control is off. The user must enable SAJI JARVIS in Accessibility settings.")
+        if (!device.isReady()) return ToolResult.fail("Screen control is off. The user must enable SAiM in Accessibility settings.")
         return when (call.name) {
             "get_visible_screen_summary" -> read()?.let { ToolResult.ok("Current screen.", summary(it)) } ?: unreadable()
             "find_visible_element" -> find(call.args["query"] as String)
@@ -100,6 +100,25 @@ class ActionExecutor(
     }
 
     private fun unreadable() = ToolResult.fail("The current screen cannot be read.")
+
+    /**
+     * Taps the visible element with this name, under the same safety rules as any tap. [names] are
+     * spellings of one name. Failure messages never quote the screen.
+     */
+    suspend fun tapByLabel(names: List<String>): ToolResult {
+        if (!device.isReady()) return ToolResult.fail("Screen control is off. The user must enable SAiM in Accessibility settings.")
+        val screen = read() ?: return unreadable()
+        fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK }
+        val wanted = names.map(::key).filter { it.isNotEmpty() }
+        val named = screen.elements.filter { !it.password && it.label.isNotBlank() }
+        val hits = named.filter { key(it.label) in wanted }.ifEmpty {
+            named.filter { e -> wanted.any { it.length >= 3 && key(e.label).contains(it) } }
+        }
+        val best = hits.filter { it.clickable }.ifEmpty { hits }
+        if (best.isEmpty()) return ToolResult.fail("No visible button has that name.")
+        if (best.map { key(it.label) }.distinct().size > 1) return ToolResult.fail("Several buttons match. Say the exact name.")
+        return tapElement(ToolCall("tap", "tap_element", mapOf("element_id" to best.first().id, "screen_id" to screen.screenId)))
+    }
 
     private fun read(): ScreenSnapshot? = device.snapshot()?.also { s -> history[s.screenId] = s.elements.associateBy { it.id } }
 

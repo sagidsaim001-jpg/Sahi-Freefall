@@ -1,6 +1,6 @@
 package com.sajid.freefall.core
 
-/** The phrases that let Jarvis hear a playing video, and that end it. Input is CommandRouter.normalize output. */
+/** The phrases that let SAiM hear a playing video, and that end it. Input is CommandRouter.normalize output. */
 object VideoListening {
     private val start = Regex(
         "(tum )?(video|movie)( ki (awaz|awaaz))? suno|suno (video|movie)( ki (awaz|awaaz))?|(tum )?suno (video|movie) ki (awaz|awaaz)|listen to (the |this )?video",

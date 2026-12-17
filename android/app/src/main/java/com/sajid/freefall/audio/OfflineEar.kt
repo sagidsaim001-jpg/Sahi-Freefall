@@ -1,0 +1,184 @@
+package com.sajid.freefall.audio
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+
+/**
+ * Listens with the recogniser already on the device, one utterance after another. Which languages
+ * work offline depends on the maker and on the downloaded speech packs, so they are tried in turn.
+ * Call from the main thread only.
+ */
+class OfflineEar(
+    private val context: Context,
+    private val onHeard: (List<String>) -> Unit,
+    private val onLevel: (Float) -> Unit,
+    private val onFailed: (String) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var paused = false
+    private var generation = 0
+    private var language = 0
+    private var faults = 0
+    private var onDevice = false
+
+    var running = false
+        private set
+
+    private val again = Runnable { listen() }
+    private val watchdog = Runnable { fault() }
+
+    fun start() {
+        onDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(context)) {
+            onFailed(UNAVAILABLE)
+            return
+        }
+        running = true
+        paused = false
+        faults = 0
+        listen()
+    }
+
+    /** Stops hearing while the app itself is speaking. */
+    fun pause() {
+        paused = true
+        drop()
+    }
+
+    fun resume() {
+        if (!running || !paused) return
+        paused = false
+        schedule(200)
+    }
+
+    fun stop() {
+        running = false
+        drop()
+    }
+
+    private fun drop() {
+        generation++
+        main.removeCallbacks(again)
+        main.removeCallbacks(watchdog)
+        recognizer?.let { runCatching { it.cancel(); it.destroy() } }
+        recognizer = null
+    }
+
+    private fun schedule(delayMs: Long) {
+        drop()
+        main.postDelayed(again, delayMs)
+    }
+
+    private fun listen() {
+        if (!running || paused) return
+        drop()
+        try {
+            val built = if (onDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+            recognizer = built
+            built.setRecognitionListener(Listener(generation))
+            built.startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGES[language])
+                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName),
+            )
+            alive()
+        } catch (_: Exception) {
+            fault()
+        }
+    }
+
+    private fun alive() {
+        main.removeCallbacks(watchdog)
+        main.postDelayed(watchdog, SILENT_SERVICE_MS)
+    }
+
+    private fun fault() {
+        if (!running) return
+        if (++faults > 5) fail("Offline speech service baar baar band ho rahi hai. Mic dobara on karein.")
+        else schedule(800)
+    }
+
+    private fun nextLanguage() {
+        when {
+            ++language < LANGUAGES.size -> schedule(300)
+            onDevice && SpeechRecognizer.isRecognitionAvailable(context) -> {
+                onDevice = false
+                language = 0
+                schedule(300)
+            }
+            else -> {
+                language = 0
+                fail(NO_PACK)
+            }
+        }
+    }
+
+    private fun fail(message: String) {
+        stop()
+        onFailed(message)
+    }
+
+    private inner class Listener(private val mine: Int) : RecognitionListener {
+        private val current get() = mine == generation
+
+        override fun onReadyForSpeech(params: Bundle?) { if (current) alive() }
+        override fun onBeginningOfSpeech() { if (current) alive() }
+        override fun onEndOfSpeech() { if (current) alive() }
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+
+        override fun onRmsChanged(rmsdB: Float) {
+            if (!current) return
+            alive()
+            onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+        }
+
+        override fun onResults(results: Bundle?) {
+            if (!current) return
+            faults = 0
+            val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            // Scheduled first: the handler may pause or stop listening, which cancels this.
+            schedule(300)
+            if (heard.isNotEmpty()) onHeard(heard)
+        }
+
+        override fun onError(error: Int) {
+            if (!current) return
+            when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                    faults = 0
+                    schedule(300)
+                }
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail("Microphone ki permission chahiye.")
+                // Network, server, or (12 and 13) a language this device cannot do offline.
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, 12, 13 -> nextLanguage()
+                else -> fault()
+            }
+        }
+    }
+
+    private companion object {
+        /** Hindi first: it also writes English command words, which the parsers understand. */
+        val LANGUAGES = listOf("hi-IN", "en-IN", "en-US", "ur-PK")
+        const val SILENT_SERVICE_MS = 20_000L
+        const val UNAVAILABLE = "Is device par offline speech recognition nahi hai."
+        const val NO_PACK = "Offline speech pack nahi mila. Internet on karke Google ki voice settings mein " +
+            "Offline speech recognition se Hindi ya English download karein."
+    }
+}

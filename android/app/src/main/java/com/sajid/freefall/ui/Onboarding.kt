@@ -57,7 +57,7 @@ fun Onboarding(controller: AgentController, onDone: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (p) {
                     0 -> {
-                        Text("SAJI JARVIS", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 4.sp)
+                        Text("SAiM", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 4.sp)
                         Body("Your personal AI, ready to work with you.")
                         Body("Your Voice. Your Phone. Your Control.", Muted)
                     }
@@ -70,14 +70,14 @@ fun Onboarding(controller: AgentController, onDone: () -> Unit) {
                     }
                     2 -> {
                         Title("Screen control")
-                        Body("Accessibility lets Jarvis read buttons and tap, scroll, type and navigate for your requests. Sensitive actions always ask you first.")
-                        Body("You switch it on yourself: Installed apps → SAJI JARVIS. If Android says \"restricted setting\", open this app's info page, tap ⋮ and allow restricted settings.", Muted)
+                        Body("Accessibility lets SAiM read buttons and tap, scroll, type and navigate for your requests. Sensitive actions always ask you first.")
+                        Body("You switch it on yourself: Installed apps → SAiM. If Android says \"restricted setting\", open this app's info page, tap ⋮ and allow restricted settings.", Muted)
                         if (state.screenControl) Body("Screen control is on.", Mint)
                         else Button({ openAccessibilitySettings(context) }) { Text("Enable Accessibility") }
                     }
                     3 -> {
                         Title("Screen sharing")
-                        Body("Sharing lets Jarvis see what is on screen. Android asks for consent every time, a notification stays visible, and you can stop at any moment.")
+                        Body("Sharing lets SAiM see what is on screen. Android asks for consent every time, a notification stays visible, and you can stop at any moment.")
                         if (state.screenOn) {
                             Body("Screen sharing is on.", Mint)
                             TextButton({ controller.stopScreen() }) { Text("Stop sharing") }
@@ -95,7 +95,7 @@ fun Onboarding(controller: AgentController, onDone: () -> Unit) {
         }
         Spacer(Modifier.height(4.dp))
         Button({ if (page < 4) page++ else { controller.stopScreen(); onDone() } }, Modifier.fillMaxWidth().height(52.dp)) {
-            Text(when (page) { 0 -> "Get Started"; 4 -> "Launch Jarvis"; else -> "Continue" })
+            Text(when (page) { 0 -> "Get Started"; 4 -> "Launch SAiM"; else -> "Continue" })
         }
         if (page > 0) TextButton({ page-- }) { Text("Back") }
     }

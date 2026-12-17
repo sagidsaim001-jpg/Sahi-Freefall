@@ -19,7 +19,7 @@ object RemoteKeyPolicy {
 
 /**
  * Turns raw events for the assigned button into single presses. Holding the button, or a remote
- * that repeats quickly, activates Jarvis once. Other buttons are never consumed.
+ * that repeats quickly, activates SAiM once. Other buttons are never consumed.
  */
 class RemoteKeyGate(private val debounceMs: Long = 800) {
     data class Result(val consume: Boolean, val activate: Boolean)

@@ -22,7 +22,7 @@ object SafetyPolicy {
             "भेजें|भेजो|हटाएं|हटाएँ|بھیجیں|بھیجو|حذف|إرسال)(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
     )
-    /** Jarvis never presses these: paying and buying stay with the person, with or without a yes. */
+    /** SAiM never presses these: paying and buying stay with the person, with or without a yes. */
     private val paymentWords = Regex(
         "(?<![\\p{L}\\p{N}])(pay|pay now|buy|buy now|purchase|checkout|place order|transfer|withdraw|send money)(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
@@ -37,7 +37,7 @@ object SafetyPolicy {
 
     fun assessTap(screen: ScreenSnapshot, target: UiElement?): Verdict {
         val pkg = screen.packageName
-        if (isBlockedPackage(pkg)) return Verdict.Block("Permission, installer and Jarvis screens must be handled by you.")
+        if (isBlockedPackage(pkg)) return Verdict.Block("Permission, installer and SAiM screens must be handled by you.")
         if (target?.password == true) return Verdict.Block("Password fields must be handled by you.")
         if (paymentWords.containsMatchIn(target?.label.orEmpty())) return Verdict.Block("Payments and purchases must be made by you.")
         if (isFinancial(pkg)) return Verdict.Confirm("This is a banking or payment app.")
@@ -57,7 +57,7 @@ object SafetyPolicy {
 
     fun assessType(screen: ScreenSnapshot, target: UiElement?, text: String, submit: Boolean): Verdict {
         val pkg = screen.packageName
-        if (isBlockedPackage(pkg)) return Verdict.Block("Permission, installer and Jarvis screens must be handled by you.")
+        if (isBlockedPackage(pkg)) return Verdict.Block("Permission, installer and SAiM screens must be handled by you.")
         if (target == null) return Verdict.Block("No text field is selected.")
         if (target.password || Redactor.isSecretField(target.label + " " + target.viewId)) {
             return Verdict.Block("Passwords, PINs, OTPs and card details must be typed by you.")

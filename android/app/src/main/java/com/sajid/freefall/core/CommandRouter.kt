@@ -13,7 +13,7 @@ sealed interface LocalCommand {
  * Everything it returns still passes through the validator and safety policy.
  */
 object CommandRouter {
-    private val filler = setOf("jarvis", "saji", "please", "plz", "zara", "thoda", "ab", "abhi", "ji", "hey", "ok", "okay", "जार्विस", "अब", "ज़रा", "थोड़ा", "جاروس", "اب")
+    private val filler = setOf("saim", "saaim", "सैम", "साइम", "سائم", "please", "plz", "zara", "thoda", "ab", "abhi", "ji", "hey", "ok", "okay", "अब", "ज़रा", "थोड़ा", "اب")
 
     private val stop = setOf("stop", "stop it", "stop now", "cancel", "ruko", "ruk jao", "ruk ja", "rukho", "band karo", "bas", "bas karo", "kuch mat karo", "ruko kuch mat karo", "रुको", "रुक जाओ", "बस", "बंद करो", "روکو", "رک جاؤ", "بس", "بند کرو")
     private val pause = setOf("pause", "pause karo", "wait", "thehro", "theher jao", "hold on", "ठहरो", "ٹھہرو")

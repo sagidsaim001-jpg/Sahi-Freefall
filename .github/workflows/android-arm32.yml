@@ -1,4 +1,4 @@
-name: SAJI JARVIS ARM32 APK Build
+name: SAiM ARM32 APK Build
 
 on:
   push:
@@ -88,7 +88,7 @@ jobs:
             done
           fi
           {
-            echo "### SAJI JARVIS APK"
+            echo "### SAiM APK"
             echo "- Size: $(stat -c %s "$APK") bytes"
             echo "- SHA-256: $(sha256sum "$APK" | cut -d' ' -f1)"
             echo "- Native libraries: ${LIBS:-none}"
@@ -129,7 +129,7 @@ jobs:
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n saji-jarvis-arm32-apk -D out
           (cd out && sha256sum -c app-debug.apk.sha256)
-          APK="SAJI-JARVIS-$GITHUB_RUN_NUMBER.apk"
+          APK="SAiM-$GITHUB_RUN_NUMBER.apk"
           mv out/app-debug.apk "out/$APK"
           TAG="saji-jarvis-$GITHUB_RUN_NUMBER"
           # A re-run of the same build replaces the file instead of failing.
@@ -138,6 +138,6 @@ jobs:
           else
             # Pre-release, so it never becomes the "latest" release of the desktop app.
             gh release create "$TAG" "out/$APK" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-              --title "SAJI JARVIS build $GITHUB_RUN_NUMBER" \
+              --title "SAiM build $GITHUB_RUN_NUMBER" \
               --notes "Android ARM32 APK. SHA-256: $(sha256sum "out/$APK" | cut -d' ' -f1)"
           fi

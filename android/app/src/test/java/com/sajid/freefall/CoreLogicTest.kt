@@ -79,7 +79,7 @@ class CommandRouterTest {
         assertEquals(run("scroll_screen", "direction" to "down"), CommandRouter.route("Thoda neeche scroll karo."))
         assertEquals(run("scroll_screen", "direction" to "up"), CommandRouter.route("Scroll up"))
         assertEquals(run("press_back"), CommandRouter.route("Ab wapas jao."))
-        assertEquals(run("launch_app", "app_name" to "youtube"), CommandRouter.route("Jarvis YouTube kholo."))
+        assertEquals(run("launch_app", "app_name" to "youtube"), CommandRouter.route("SAiM YouTube kholo."))
         assertEquals(run("launch_app", "app_name" to "settings"), CommandRouter.route("Ab settings mein jao."))
         assertEquals(LocalCommand.Stop, CommandRouter.route("Ruko, abhi kuch mat karo."))
         assertEquals(LocalCommand.Stop, CommandRouter.route("रुको"))

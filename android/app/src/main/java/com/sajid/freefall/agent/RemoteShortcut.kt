@@ -48,7 +48,7 @@ class RemoteShortcut(
         return "$label (key code ${key.keyCode}, scan code ${key.scanCode})"
     }
 
-    fun startCapture() = listen(Mode.CAPTURE, "Press the remote button you want to assign to Jarvis.", 20_000, NOT_DELIVERED)
+    fun startCapture() = listen(Mode.CAPTURE, "Press the remote button you want to assign to SAiM.", 20_000, NOT_DELIVERED)
 
     fun startTest() {
         if (settings.remoteKey == null) return publish(Mode.NORMAL, message = "No button is assigned yet.")
@@ -114,7 +114,7 @@ class RemoteShortcut(
             }
             if (current.assigned?.matches(event.keyCode, event.scanCode) == true) {
                 consumedDown += id
-                publish(Mode.NORMAL, message = "Test passed: the button reached Jarvis. Try it from another app too.")
+                publish(Mode.NORMAL, message = "Test passed: the button reached SAiM. Try it from another app too.")
                 return true
             }
             return false
@@ -133,14 +133,14 @@ class RemoteShortcut(
         publish(
             Mode.NORMAL,
             message = "${name(RemoteKey(event.keyCode, event.scanCode))} reached this screen but not the Accessibility key filter, " +
-                "so it cannot open Jarvis from other apps. Choose another button, or use the Talk button on the Jarvis screen.",
+                "so it cannot open SAiM from other apps. Choose another button, or use the Talk button on the SAiM screen.",
         )
     }
 
     private companion object {
         val NAVIGATION = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK)
         const val NOT_DELIVERED =
-            "No button press reached Jarvis. Check that Accessibility is on. System and manufacturer buttons are often " +
-                "not available to apps; choose another button, or use the Talk button on the Jarvis screen."
+            "No button press reached SAiM. Check that Accessibility is on. System and manufacturer buttons are often " +
+                "not available to apps; choose another button, or use the Talk button on the SAiM screen."
     }
 }

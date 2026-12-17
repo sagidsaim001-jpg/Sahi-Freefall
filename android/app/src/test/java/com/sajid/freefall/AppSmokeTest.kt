@@ -38,10 +38,10 @@ class AppSmokeTest {
         rule.onNodeWithText("Live model ID").assertExists()
         press("Add example")
         rule.onNodeWithText("Example ", substring = true).assertExists()
-        press("Launch Jarvis")
+        press("Launch SAiM")
         // The live status line can legitimately change during lifecycle/accessibility updates.
         // Assert stable Home UI instead of requiring one transient status string.
-        rule.onNodeWithText("SAJI JARVIS").assertExists()
+        rule.onNodeWithText("SAiM").assertExists()
         rule.onNodeWithText("▶ Start").assertExists()
         rule.onNodeWithText("■ Off").assertExists()
         press("⚙ Settings")

@@ -1,9 +1,11 @@
 package com.sajid.freefall.agent
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -15,15 +17,19 @@ import com.sajid.freefall.ai.GeminiProtocol
 import com.sajid.freefall.ai.Instruction
 import com.sajid.freefall.ai.Network
 import com.sajid.freefall.audio.MicCapture
+import com.sajid.freefall.audio.OfflineEar
 import com.sajid.freefall.audio.AudioFocus
 import com.sajid.freefall.audio.PcmPlayer
 import com.sajid.freefall.control.DeviceExtras
+import com.sajid.freefall.control.NetworkMonitor
 import com.sajid.freefall.control.VolumeController
 import com.sajid.freefall.core.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Calendar
 
 enum class OrbState { IDLE, LISTENING, THINKING, EXECUTING, SPEAKING, PAUSED, ERROR }
 
@@ -59,6 +66,8 @@ data class UiState(
     val completed: Boolean = false,
     /** Explicit user-started continuous voice window, capped at five minutes. */
     val liveMode: Boolean = false,
+    /** No internet: the phone itself listens, understands and answers. */
+    val offline: Boolean = false,
 ) {
     val phase: OrbPhase get() = OrbPhase.of(
         confirming = confirmation != null,
@@ -66,7 +75,7 @@ data class UiState(
         completed = completed,
         busy = busy,
         thinking = thinking,
-        micOn = micOn && connection == ConnectionState.Connected,
+        micOn = micOn && (offline || connection == ConnectionState.Connected),
     )
 }
 
@@ -207,7 +216,7 @@ class AgentController(private val context: Context) {
     /** Starts the foreground service first; the microphone opens once Android accepts it. */
     private var micIdle: MicIdle? = null
     private val audioFocus = AudioFocus(context)
-    /** True only while the user has asked Jarvis to hear a playing video. */
+    /** True only while the user has asked SAiM to hear a playing video. */
     private var hearingVideo = false
 
     private fun hearVideo(on: Boolean) {
@@ -244,7 +253,7 @@ class AgentController(private val context: Context) {
             delay(LIVE_SESSION_MS)
             if (liveMode) endSession()
         }
-        if (!ensureSession()) {
+        if (!offline && !ensureSession()) {
             micWanted = false
             liveMode = false
             liveTimeout?.cancel()
@@ -264,15 +273,23 @@ class AgentController(private val context: Context) {
             VoiceSessionService.stop(context)
             return
         }
-        if (mic != null) return
+        if (mic != null || ear.running) return
         audioFocus.hold()
+        if (offline) startEar() else startMic()
+    }
+
+    private fun startMic() {
+        if (!ensureSession()) {
+            stopVoice()
+            return
+        }
         player()
         mic = MicCapture(
             onChunk = { pcm, level ->
                 val s = session
                 main.post {
                     if (mic == null) return@post
-                    // Gemini must not hear Jarvis's own question.
+                    // Gemini must not hear SAiM's own question.
                     // Nor its own spoken reply, which it could mistake for a command.
                     if (prompter.speaking || speaking) return@post
                     (session ?: s)?.send(GeminiProtocol.audio(pcm))
@@ -285,6 +302,146 @@ class AgentController(private val context: Context) {
         refresh("Listening…")
     }
 
+    // ---- offline ----
+
+    private val offline get() = _state.value.offline
+
+    private val network = NetworkMonitor(context) { onConnectivity(it) }
+    private val ear = OfflineEar(context, ::onOfflineHeard, { _level.value = it }, ::onEarFailed)
+    private var speechJob: Job? = null
+
+    private fun startEar() {
+        ear.start()
+        if (!ear.running) return
+        _state.update { it.copy(micOn = true, error = null) }
+        refresh("Listening · Offline mode")
+        say("Offline mode.", show = false)
+    }
+
+    private fun onEarFailed(message: String) {
+        fail(message)
+        stopVoice()
+        _state.update { it.copy(error = message) }
+        say(message, show = false)
+    }
+
+    /** Speaks with the phone's own voice, without hearing itself. */
+    private fun say(text: String, show: Boolean = true) {
+        if (show) _state.update { it.copy(reply = text) }
+        if (!settings.voiceReplies) return
+        speechJob?.cancel()
+        // Started only after it is recorded, so it can tell whether a newer sentence replaced it.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val mine = coroutineContext.job
+            ear.pause()
+            try {
+                if (!prompter.say(text)) _state.update { it.copy(status = "Phone ki offline awaz nahi chali. Text-to-speech voice install karein.") }
+            } finally {
+                if (speechJob === mine) {
+                    micIdle?.active(SystemClock.uptimeMillis())
+                    ear.resume()
+                }
+            }
+        }
+        speechJob = job
+        job.start()
+    }
+
+    private fun quiet() {
+        speechJob?.cancel()
+        speechJob = null
+    }
+
+    /** Switches between Gemini and the on-device brain. Safe to call with the current mode. */
+    fun onConnectivity(online: Boolean) {
+        if (offline != online) return
+        val wasHearing = mic != null || ear.running
+        // Actions Gemini had queued or was asking about end with its connection.
+        if (!online && session != null) {
+            stopTask("Internet chala gaya. Chal raha kaam rok diya.")
+            stopLatch = false
+        }
+        quiet()
+        mic?.stop()
+        mic = null
+        ear.stop()
+        hearingVideo = false
+        utterance = ""
+        session?.stop()
+        session = null
+        player?.flush()
+        player?.release()
+        player = null
+        speaking = false
+        pendingText = null
+        _level.value = 0f
+        _state.update {
+            it.copy(offline = !online, connection = ConnectionState.Disconnected, micOn = false, thinking = false, error = null)
+        }
+        refresh(if (online) "Online mode" else "Offline mode")
+        if (wasHearing && micWanted) {
+            context.getSystemService(NotificationManager::class.java)
+                .notify(Notifications.VOICE_ID, Notifications.voice(context, !online))
+            if (online) startMic() else startEar()
+        }
+        // Said aloud only while the person is using the assistant; otherwise the screen shows it.
+        if (online && (micWanted || _state.value.interaction)) say("Online mode.", show = false)
+    }
+
+    private fun facts(): LocalFacts {
+        val now = Calendar.getInstance()
+        val battery = context.getSystemService(BatteryManager::class.java)
+            ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        return LocalFacts(
+            now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), now.get(Calendar.DAY_OF_MONTH),
+            now.get(Calendar.MONTH) + 1, now.get(Calendar.YEAR), battery?.takeIf { it in 0..100 },
+        )
+    }
+
+    /** One finished utterance, or one typed request, with no network. */
+    private fun onOfflineHeard(alternatives: List<String>) {
+        val text = alternatives.firstOrNull()?.trim().orEmpty()
+        if (text.isEmpty()) return
+        val now = SystemClock.uptimeMillis()
+        micIdle?.active(now)
+        if (confirmation != null) {
+            // While a question is open, speech is an answer to it, never a new command.
+            val answering = voiceAnswer ?: return
+            _state.update { it.copy(transcript = text) }
+            // Only the best guess may consent; any guess may refuse.
+            val refused = alternatives.any { ConfirmationParser.parse(it) == VoiceAnswer.NO }
+            val stop = alternatives.any { CommandRouter.route(ScriptNormalizer.toRoman(it)) == LocalCommand.Stop }
+            if (stop && !refused) stopByUser() else answering.feed(if (refused) "cancel" else text, now)
+            return
+        }
+        tracker?.request(now)
+        _state.update { it.copy(transcript = text, reply = "", error = null) }
+        when (val intent = OfflineBrain.interpret(alternatives, ::facts)) {
+            is OfflineIntent.Answer -> say(intent.text)
+            OfflineIntent.Unsupported -> say(OfflineBrain.CANNOT)
+            is OfflineIntent.Act -> when (val command = intent.command) {
+                LocalCommand.Stop -> {
+                    quiet()
+                    stopTask("Stopped by voice.")
+                    if (liveMode || tracker != null) endSession()
+                }
+                LocalCommand.Pause -> {
+                    pauseTask()
+                    say("Ruk gaya.")
+                }
+                LocalCommand.Resume -> {
+                    stopLatch = false
+                    resumeTask()
+                }
+                is LocalCommand.Run -> {
+                    stopLatch = false
+                    declined = false
+                    enqueue(ToolCall("$SPOKEN_OFFLINE${SystemClock.uptimeMillis()}", command.tool, command.args))
+                }
+            }
+        }
+    }
+
     fun onVoiceServiceFailed(message: String) {
         micWanted = false
         liveMode = false
@@ -295,6 +452,7 @@ class AgentController(private val context: Context) {
 
     fun stopVoice() {
         val wasOn = mic != null
+        ear.stop()
         micWanted = false
         liveMode = false
         liveTimeout?.cancel()
@@ -326,10 +484,10 @@ class AgentController(private val context: Context) {
         utterance = ""
         reply = ""
         // The panel goes up first: Android allows the microphone because a window of ours is visible.
-        _state.update { it.copy(interaction = true, completed = false, thinking = false, error = null, transcript = "", reply = "", status = "Connecting…") }
+        _state.update { it.copy(interaction = true, completed = false, thinking = false, error = null, transcript = "", reply = "", status = if (it.offline) "Offline mode" else "Connecting…") }
         renderOverlay()
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            fail("Microphone permission is needed. Open SAJI JARVIS and allow it.")
+            fail("Microphone permission is needed. Open SAiM and allow it.")
         } else {
             startVoice()
         }
@@ -353,7 +511,7 @@ class AgentController(private val context: Context) {
         // The independent five-minute deadline is the only automatic session end.
         if (liveMode) return
         val t = tracker ?: return
-        if (current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
+        if (!current.offline && current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
             t.activity(now)
             return
         }
@@ -396,7 +554,7 @@ class AgentController(private val context: Context) {
         if (_state.value.interaction || liveMode) endSession()
     }
 
-    /** Keys from the Accessibility filter. True means the key is Jarvis's and stops here. */
+    /** Keys from the Accessibility filter. True means the key is SAiM's and stops here. */
     fun onRemoteKey(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             val down = event.action == KeyEvent.ACTION_DOWN
@@ -430,6 +588,7 @@ class AgentController(private val context: Context) {
         player?.release()
         player = null
         speaking = false
+        quiet()
         prompter.release()
         detached.clear()
         pendingText = null
@@ -460,6 +619,11 @@ class AgentController(private val context: Context) {
                 refresh("Reconnecting (${connection.attempt})…")
             }
             is ConnectionState.Failed -> {
+                // The network has already gone: change over now instead of showing an error.
+                if (!network.hasNetwork()) {
+                    onConnectivity(false)
+                    return
+                }
                 queue.stop("The connection was lost.")
                 val message = "${connection.kind.title}. ${connection.kind.advice}\n${connection.detail}"
                 stopVoice()
@@ -479,6 +643,10 @@ class AgentController(private val context: Context) {
         micIdle?.active(SystemClock.uptimeMillis())
         _state.update { it.copy(transcript = text, reply = "", error = null) }
         stopLatch = false
+        if (offline) {
+            onOfflineHeard(listOf(text))
+            return
+        }
         markSpeechEnd(SystemClock.uptimeMillis())
         val command = if (settings.instantCommands) CommandRouter.route(text) else null
         if (command != null && (command !is LocalCommand.Run || canRunLocally(command))) {
@@ -732,6 +900,9 @@ class AgentController(private val context: Context) {
                 return ToolResult.fail("The user did not confirm.")
             }
         }
+        if (call.name == OfflineBrain.TAP_TOOL) {
+            return executor.tapByLabel((call.args["labels"] as List<*>).filterIsInstance<String>())
+        }
         return executor.execute(call)
     }
 
@@ -763,6 +934,9 @@ class AgentController(private val context: Context) {
             overlay()?.showStop(false)
             _state.update { it.copy(busy = false) }
             refresh(if (result.ok) "Task completed." else result.message)
+        }
+        if (offline && !stopLatch && call.id.startsWith(SPOKEN_OFFLINE)) {
+            say(if (declined && !result.ok) "Cancel kar diya." else OfflineBrain.report(call.name, call.args, result))
         }
     }
 
@@ -802,16 +976,18 @@ class AgentController(private val context: Context) {
 
     private suspend fun askUser(request: ConfirmRequest): Boolean {
         val answer = CompletableDeferred<Boolean>()
+        quiet()
         confirmation = answer
         confirmingId = runningId
         _state.update { it.copy(confirmation = request, thinking = false, status = "Waiting for your confirmation…") }
         overlay()?.showConfirmation(request, ::answerConfirmation)
         // Voice answers only when the person already has the microphone on.
-        val listener = if (mic != null) scope.launch { listenForAnswer(answer) } else null
+        val listener = if (mic != null || ear.running) scope.launch { listenForAnswer(answer) } else null
         val confirmed = try {
             withTimeoutOrNull(30_000) { answer.await() } ?: false
         } finally {
             listener?.cancel()
+            ear.resume()
             voiceAnswer = null
             confirmingId = null
             confirmation = null
@@ -835,11 +1011,13 @@ class AgentController(private val context: Context) {
         speaking = false
         suspend fun ask(question: String) {
             buffer.reopen(Long.MAX_VALUE)
+            ear.pause()
             if (settings.voiceReplies) prompter.say(question)
+            ear.resume()
             utterance = ""
             buffer.reopen(SystemClock.uptimeMillis() + 300)
         }
-        ask("Should I continue?")
+        ask(if (offline) "Aage karun? Confirm ya cancel bolein." else "Should I continue?")
         var repeats = 0
         while (!answer.isCompleted) {
             delay(150)
@@ -848,7 +1026,7 @@ class AgentController(private val context: Context) {
                 VoiceAnswer.NO -> answer.complete(false)
                 VoiceAnswer.UNCLEAR -> {
                     _state.update { it.copy(status = "Say confirm or cancel, or press Yes or No.") }
-                    if (repeats++ < 2) ask("Please say haan, or nahi.")
+                    if (repeats++ < 2) ask(if (offline) "Haan ya nahi bolein." else "Please say haan, or nahi.")
                 }
                 null -> Unit
             }
@@ -964,6 +1142,7 @@ class AgentController(private val context: Context) {
         "launch_app" -> "Open ${call.args["app_name"]}"
         "tap_element" -> "Tap ${call.args["element_id"]}"
         "tap_point" -> "Tap a point"
+        OfflineBrain.TAP_TOOL -> "Tap a button"
         "scroll_screen" -> "Scroll ${call.args["direction"]}"
         "type_text" -> "Type text"
         "press_back" -> "Go back"
@@ -991,10 +1170,12 @@ class AgentController(private val context: Context) {
     init {
         // Posted, never immediate: rendering looks this controller up, which must have finished constructing.
         scope.launch(Dispatchers.Main) { _state.collect { renderOverlay() } }
+        if (!network.start()) _state.update { it.copy(offline = true, status = "Offline mode") }
     }
 
     private companion object {
         const val LIVE_SESSION_MS = 5 * 60 * 1000L
+        const val SPOKEN_OFFLINE = "local-offline-"
         val NO_SCREEN_CONTROL = setOf("set_volume", "media_control", "set_torch", "set_brightness")
         val READ_ONLY = setOf("get_visible_screen_summary", "find_visible_element", "capture_screen_frame", "get_volume")
     }

@@ -177,7 +177,7 @@ class RemoteShortcutTest {
         remote.startCapture()
         remote.onActivityKey(key(KeyEvent.KEYCODE_PROG_RED))
         assertEquals(RemoteShortcut.Mode.NORMAL, remote.state.value.mode)
-        assertTrue(remote.state.value.message.contains("cannot open Jarvis from other apps"))
+        assertTrue(remote.state.value.message.contains("cannot open SAiM from other apps"))
         assertNull(remote.state.value.assigned)
     }
 }

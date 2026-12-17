@@ -114,7 +114,8 @@ fun TvHome(controller: AgentController, openSettings: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("SAJI JARVIS", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 6.sp)
+        Text("SAiM", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 6.sp)
+        Text(if (state.offline) "OFFLINE MODE" else "ONLINE MODE", fontSize = 20.sp, color = if (state.offline) Amber else Muted)
         TvButton("▶ Start", Modifier.width(420.dp).focusRequester(startFocus), Color(0xFF0882A0)) {
             if (hasMic(context)) start() else askMic()
         }
@@ -137,7 +138,7 @@ private fun otherKeyFilter(context: Context): Boolean =
         .orEmpty()
         .any { it.resolveInfo?.serviceInfo?.packageName != context.packageName && it.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0 }
 
-/** The "SAJI JARVIS TV SETTINGS" section. */
+/** The "SAiM TV SETTINGS" section. */
 @Composable
 fun TvSettings(controller: AgentController) {
     val state by controller.state.collectAsState()

@@ -7,7 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 
-/** A small yellow arrow whose tip (the top left corner) marks where Jarvis is acting. */
+/** A small yellow arrow whose tip (the top left corner) marks where SAiM is acting. */
 class PointerView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 214, 10) }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {

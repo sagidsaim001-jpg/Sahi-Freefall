@@ -66,7 +66,7 @@ fun JarvisOrb(state: OrbState, level: () -> Float, eco: Boolean, modifier: Modif
         List(if (eco) 18 else 56) { Particle(1.05f + r.nextFloat() * 0.55f, r.nextFloat(), r.nextFloat(), 1 + r.nextInt(3)) }
     }
 
-    Canvas(modifier.testTag("orb").semantics { contentDescription = "Jarvis is ${state.name.lowercase()}" }) {
+    Canvas(modifier.testTag("orb").semantics { contentDescription = "SAiM is ${state.name.lowercase()}" }) {
         val volume = (level() * 7f).coerceIn(0f, 1f) * loud
         val center = Offset(size.width / 2, size.height / 2)
         val core = size.minDimension * 0.24f * (1f + 0.05f * breath + 0.18f * volume)

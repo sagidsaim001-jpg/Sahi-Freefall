@@ -320,7 +320,7 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     }
 
     override fun copy(text: String): Boolean = runCatching {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Jarvis", text))
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SAiM", text))
     }.isSuccess
 
     override suspend fun longPress(element: UiElement): Boolean {

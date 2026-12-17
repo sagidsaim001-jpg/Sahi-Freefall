@@ -76,7 +76,7 @@ class VoiceConfirmationTest {
     private fun all(answer: VoiceAnswer, vararg said: String) =
         said.forEach { assertEquals(it, answer, ConfirmationParser.parse(it)) }
 
-    @Test fun haanAndYesConsent() = all(VoiceAnswer.YES, "Haan.", "Yes", "haan ji", "Jarvis, yes", "हाँ।", "जी हाँ", "ہاں")
+    @Test fun haanAndYesConsent() = all(VoiceAnswer.YES, "Haan.", "Yes", "haan ji", "SAiM, yes", "हाँ।", "जी हाँ", "ہاں")
 
     @Test fun nahiAndNoCancel() = all(VoiceAnswer.NO, "Nahi.", "No", "nahin", "no, no", "mat karo", "नहीं", "نہیں")
 

@@ -135,7 +135,7 @@ class OverlayController(private val service: AccessibilityService) {
     private fun addOrb() {
         if (orb != null) return
         val view = newOrb()
-        view.contentDescription = "Open Jarvis"
+        view.contentDescription = "Open SAiM"
         view.setOnClickListener { JarvisApp.controller(service).openInteraction() }
         val p = params(orbSize, Gravity.TOP or Gravity.START)
         p.height = orbSize
@@ -240,7 +240,7 @@ class OverlayController(private val service: AccessibilityService) {
         fun update(state: UiState) {
             val phase = state.phase
             icon.phase = phase
-            title.text = phase.label
+            title.text = if (state.offline) "Offline · ${phase.label}" else phase.label
             detail.text = state.error
                 ?: state.transcript.takeIf { it.isNotEmpty() && phase != OrbPhase.COMPLETED && state.reply.isEmpty() }?.let { "“$it”" }
                 ?: state.reply.takeIf { it.isNotEmpty() }

@@ -199,13 +199,13 @@ class VolumeRoutingTest {
 
     @Test fun englishAndHinglishVariations() {
         val cases = mapOf(
-            "Jarvis, volume down." to volume("down"),
+            "SAiM, volume down." to volume("down"),
             "Volume kam karo." to volume("down"),
             "Awaz thodi neeche karo." to volume("down"),
             "Sound 40 percent kar do." to volume("set", percent = 40),
-            "Jarvis, volume 100%." to volume("set", percent = 100),
-            "Jarvis, mute volume." to volume("mute"),
-            "Jarvis, unmute." to volume("unmute"),
+            "SAiM, volume 100%." to volume("set", percent = 100),
+            "SAiM, mute volume." to volume("mute"),
+            "SAiM, unmute." to volume("unmute"),
             "Media volume down" to volume("down"),
             "Notification volume up" to volume("up", "notification"),
             "Ringtone volume 30 percent" to volume("set", "ring", 30),

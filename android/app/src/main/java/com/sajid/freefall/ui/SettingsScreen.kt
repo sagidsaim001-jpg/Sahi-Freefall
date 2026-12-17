@@ -71,7 +71,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
 
-        if (controller.tv) Section("SAJI JARVIS TV SETTINGS") { TvSettings(controller) }
+        if (controller.tv) Section("SAiM TV SETTINGS") { TvSettings(controller) }
 
         if (!controller.tv) {
             Section("Controls") {
@@ -83,7 +83,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
         }
 
         Section("Floating assistant") {
-            Toggle("Show the floating Jarvis orb over other apps", s.floatingOrb, refresh) {
+            Toggle("Show the floating SAiM orb over other apps", s.floatingOrb, refresh) {
                 s.floatingOrb = it
                 controller.renderOverlay()
             }

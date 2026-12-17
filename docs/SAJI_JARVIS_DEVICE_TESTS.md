@@ -2,8 +2,8 @@
 
 Status: **not yet run on a physical device.** Automated tests use a simulated Android.
 
-Setup: uninstall the older debug build (each CI build has a new signing key), install the APK,
-add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessibility.
+Setup: install the APK over the older one (builds share one signing key),
+add the Gemini API key, allow the microphone and turn on SAiM in Accessibility.
 
 | # | Say or do | Expected |
 |---|---|---|
@@ -37,6 +37,28 @@ add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessib
 | 28 | Open the mic and stay silent | It closes after about 45 seconds |
 | 29 | On TV, press the assigned remote button | The mic opens; pressing again closes it |
 | 30 | Play music on the device, then open the mic | The music pauses, and resumes when the mic closes |
-| 31 | Give a command | Jarvis says what it did |
+| 31 | Give a command | SAiM says what it did |
 | 32 | With a video playing, open the mic and give a command | The video pauses, the command is heard, and the video resumes when the mic closes |
 | 33 | Say "video suno", later "video mat suno" | The video plays and is heard without any action being taken, then pauses again |
+
+## Offline mode (phone and TV)
+
+Before going offline: allow the microphone, turn on Accessibility, and download the Hindi and
+English offline speech packs in Google's voice settings. Also install an offline text-to-speech voice.
+Then turn off Wi-Fi **and** mobile data.
+
+| # | Say or do | Expected |
+|---|---|---|
+| O1 | Turn the internet off with SAiM open | Within a few seconds "OFFLINE MODE" is shown |
+| O2 | Press Start offline | "Offline mode" is spoken and the mic indicator shows. If speech is unavailable, an error says why |
+| O3 | "Torch jalao", "volume kam karo", "YouTube kholo", "home jao" | Each acts and SAiM says the result |
+| O4 | "Time kya hua hai", "aaj ki date", "battery kitni hai", "tumhe kisne banaya" | Spoken answer, nothing else happens |
+| O5 | "Aaj ka mausam batao" | "Yeh kaam main offline nahi kar sakta. Wi-Fi on karein." |
+| O6 | "Subah 7 baje alarm lagao", "5 minute ka timer lagao" | The clock app has them |
+| O7 | Focus a text field, say "likho hello" | The text is typed and not sent |
+| O8 | With a Send button visible, say "send button dabao", then "cancel"; repeat with "confirm" | Nothing is sent after cancel |
+| O9 | On a password field, say "likho abc" | Refused |
+| O10 | Say "ruko" while the mic is open | The session stops |
+| O11 | Turn the internet back on | "ONLINE MODE"; a question is answered by Gemini |
+| O12 | Turn the internet off while the mic is open, then on again | It changes over both ways without closing the app |
+| O13 | Leave the mic open offline for a minute | No repeating error or constant beeping; it closes after about 45 seconds of silence |

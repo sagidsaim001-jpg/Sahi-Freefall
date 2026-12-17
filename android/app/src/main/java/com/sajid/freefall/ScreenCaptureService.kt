@@ -79,7 +79,7 @@ class ScreenCaptureService : Service() {
             screenWidth = metrics().widthPixels
             reader = newReader(width, height)
             display = p.createVirtualDisplay(
-                "SAJI-JARVIS", width, height, dpi,
+                "SAiM", width, height, dpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler,
             )
             JarvisApp.controller(this).onScreenSharing(this, true)

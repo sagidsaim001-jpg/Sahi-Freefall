@@ -18,7 +18,7 @@ class VoiceSessionService : Service() {
             ACTION_STOP_TASK -> controller.stopByUser()
             ACTION_END -> controller.endSession()
             ACTION_START -> try {
-                val notification = Notifications.voice(this)
+                val notification = Notifications.voice(this, controller.state.value.offline)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     startForeground(Notifications.VOICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 } else {

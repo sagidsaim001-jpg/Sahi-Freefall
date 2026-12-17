@@ -4,7 +4,7 @@ package com.sajid.freefall.core
 class MicIdle(start: Long, private val limitMs: Long = 45_000) {
     private var last = start
 
-    /** The user spoke, or Jarvis is still working, speaking or asking. */
+    /** The user spoke, or SAiM is still working, speaking or asking. */
     fun active(now: Long) { last = now }
 
     fun expired(now: Long) = now - last >= limitMs

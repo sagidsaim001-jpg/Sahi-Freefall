@@ -63,7 +63,7 @@ class DeviceExtras(private val context: Context) : ExtraControl {
     private fun brightness(action: String, percent: Int?): ToolResult {
         if (!Settings.System.canWrite(context)) {
             return ToolResult.fail(
-                "Permission required: open modify_settings_access and allow SAJI JARVIS to change settings.",
+                "Permission required: open modify_settings_access and allow SAiM to change settings.",
                 mapOf("permission_required" to true),
             )
         }
