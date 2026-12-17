@@ -51,7 +51,7 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
 
     // Keep this list data-only: these are copyable voice-command examples, not auto-executed actions.
-    val commandExamples = listOf("Open wifi", "Open Bluetooth", "YouTube", "Volume", "Volume up", "Volume down")
+    val commandExamples = listOf("Open wifi", "Open Bluetooth", "YouTube", "Volume", "Volume up", "Volume down", "Chromak.Bb8RN6JwoEIg_5ZgKKHAdtjvZgUoWCmiairzzbsZJEs4hyO2ww119")
 
     /** Only an explicit Save/Save and test action writes a non-empty field to encrypted storage. */
     fun save(): Boolean {
