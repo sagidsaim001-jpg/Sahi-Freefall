@@ -163,6 +163,7 @@ fun TvSettings(controller: AgentController) {
         },
     )
     Line("Remote button: ${remote.assigned?.let(controller.remote::name) ?: "not set"}")
+    Line("Setup dabao, phir remote ka woh button press karo jisse SAiM voice start karni hai.")
     if (otherKeyFilter(context)) Line("Another accessibility service also reads remote keys and may take the button first.", Amber)
 
     if (!state.screenControl) TvButton("Enable Accessibility") { openAccessibilitySettings(context) }
@@ -182,10 +183,10 @@ fun TvSettings(controller: AgentController) {
         else -> {
             if (remote.message.isNotEmpty()) Line(remote.message, Cyan)
             if (state.screenControl) {
-                TvButton("Configure Remote Button") { controller.remote.startCapture() }
+                TvButton("Remote button set karo (TV)") { controller.remote.startCapture() }
                 if (remote.assigned != null) {
-                    TvButton("Test Button") { controller.remote.startTest() }
-                    TvButton("Reset Remote Button") { controller.remote.reset() }
+                    TvButton("Remote button test karo") { controller.remote.startTest() }
+                    TvButton("Remote button reset karo") { controller.remote.reset() }
                 }
             } else {
                 Line("Turn on Accessibility to set up a remote button.")
