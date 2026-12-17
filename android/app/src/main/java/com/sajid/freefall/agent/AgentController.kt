@@ -360,7 +360,7 @@ class AgentController(private val context: Context) {
     fun onRemoteKey(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             val down = event.action == KeyEvent.ACTION_DOWN
-            if (down && _state.value.interaction) {
+            if (down && (_state.value.interaction || liveMode)) {
                 backHeld = true
                 endSession()
                 return true
@@ -370,7 +370,7 @@ class AgentController(private val context: Context) {
                 return true
             }
         }
-        return remote.onServiceKey(event) { if (tracker != null) endSession() else openInteraction() }
+        return remote.onServiceKey(event) { if (tracker != null || liveMode) endSession() else openInteraction() }
     }
 
     fun renderOverlay() {
