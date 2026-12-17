@@ -50,7 +50,7 @@ Then turn off Wi-Fi **and** mobile data.
 | # | Say or do | Expected |
 |---|---|---|
 | O1 | Turn the internet off with SAiM open | Within a few seconds "OFFLINE MODE" is shown |
-| O2 | Press Start offline | "Offline mode" is spoken and the mic indicator shows. If speech is unavailable, an error says why |
+| O2 | Press Start, then tap the floating mic (on TV, press the assigned remote button) | "Offline mode" is spoken and the mic indicator shows. If speech is unavailable, an error says why |
 | O3 | "Torch jalao", "volume kam karo", "YouTube kholo", "home jao" | Each acts and SAiM says the result |
 | O4 | "Time kya hua hai", "aaj ki date", "battery kitni hai", "tumhe kisne banaya" | Spoken answer, nothing else happens |
 | O5 | "Aaj ka mausam batao" | "Yeh kaam main offline nahi kar sakta. Wi-Fi on karein." |
