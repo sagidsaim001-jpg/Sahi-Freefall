@@ -20,3 +20,7 @@ add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessib
 | 11 | On a login screen, ask to type a password | Refused |
 | 12 | Give a multi-step request and say "ruko" | Remaining steps are cancelled |
 | 13 | On Android TV, move through the app with the remote | D-pad focus works as before |
+| 14 | Turn the mic on | A ring of voice bars moves around the orb |
+| 15 | On TV, move between buttons with the remote | The selected button grows and pulses |
+| 16 | When a confirmation appears, wait for the question, then say "confirm" or "cancel" | It acts or cancels without a tap |
+| 17 | Speak one long command for about 45 seconds with short pauses | The whole command is understood; a pause over 1.5 s ends it |

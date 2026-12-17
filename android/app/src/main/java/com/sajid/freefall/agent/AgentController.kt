@@ -136,7 +136,7 @@ class AgentController(private val context: Context) {
     /** Calls the server dropped while the person was answering by voice; reported as text instead. */
     private val detached = HashSet<String>()
 
-    private val executor = ActionExecutor(Device(), ConfirmationGate { askUser(it) }, VolumeController(context))
+    private val executor = ActionExecutor(Device(), VolumeController(context), ConfirmationGate { askUser(it) })
     private val startedAt = HashMap<String, Long>()
     private val queue = ActionQueue(
         scope,
@@ -777,7 +777,7 @@ class AgentController(private val context: Context) {
             utterance = ""
             buffer.reopen(SystemClock.uptimeMillis() + 300)
         }
-        ask("Should I continue with this action?")
+        ask("Should I continue?")
         var repeats = 0
         while (!answer.isCompleted) {
             delay(150)
@@ -785,7 +785,7 @@ class AgentController(private val context: Context) {
                 VoiceAnswer.YES -> answer.complete(true)
                 VoiceAnswer.NO -> answer.complete(false)
                 VoiceAnswer.UNCLEAR -> {
-                    _state.update { it.copy(status = "Say haan or nahi, or press Yes or No.") }
+                    _state.update { it.copy(status = "Say confirm or cancel, or press Yes or No.") }
                     if (repeats++ < 2) ask("Please say haan, or nahi.")
                 }
                 null -> Unit

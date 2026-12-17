@@ -39,8 +39,8 @@ fun interface ConfirmationGate {
 /** Validates, checks safety, performs and then verifies one tool call. */
 class ActionExecutor(
     private val device: DeviceControl,
-    private val gate: ConfirmationGate,
     private val volume: VolumeControl? = null,
+    private val gate: ConfirmationGate,
 ) {
     private val history = object : LinkedHashMap<Int, Map<String, UiElement>>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Map<String, UiElement>>?) = size > 8

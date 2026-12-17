@@ -8,10 +8,12 @@ enum class VoiceAnswer { YES, NO, UNCLEAR }
  */
 object ConfirmationParser {
     private val yes = setOf(
+        "confirm", "confirm karo", "confirm kar do", "confirm it", "haan confirm", "ok confirm", "कन्फर्म", "कंफर्म", "کنفرم",
         "haan", "han", "haa", "yes", "yes please", "haan haan", "yes yes", "haan karo", "haan kar do", "yes do it",
         "हाँ", "हां", "हा", "हाँ हाँ", "हां हां", "हाँ करो", "हां करो", "ہاں", "ہاں ہاں", "جی ہاں", "ہاں کرو", "यस",
     )
     private val no = setOf(
+        "cancel karo", "cancel kar do", "cancel it", "कैंसल", "कैंसिल", "کینسل",
         "nahi", "nahin", "nahee", "nai", "naa", "na", "no", "nope", "mat karo", "nahi karo", "nahi nahi", "no no",
         "no thanks", "dont", "don t", "do not", "cancel", "rehne do", "नहीं", "नही", "ना", "नहीं नहीं", "मत करो",
         "نہیں", "نہیں نہیں", "مت کرو", "नो",

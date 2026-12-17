@@ -108,7 +108,7 @@ private class DeniedVolume : VolumeControl {
 
 class SystemActionTest {
     private val phone = Phone()
-    private val executor = ActionExecutor(phone, { false }, DeniedVolume())
+    private val executor = ActionExecutor(phone, DeniedVolume()) { false }
     private fun run(name: String, args: Map<String, Any?> = emptyMap()) = runBlocking { executor.execute(ToolCall("1", name, args)) }
 
     @Test fun textIsVerifiedInTheFocusedField() {
@@ -153,6 +153,12 @@ class SystemActionTest {
 }
 
 class VolumeRoutingTest {
+    @Test fun spokenConfirmAndCancel() {
+        for (said in listOf("Confirm.", "confirm karo", "कन्फर्म")) assertEquals(said, VoiceAnswer.YES, ConfirmationParser.parse(said))
+        for (said in listOf("Cancel.", "cancel karo")) assertEquals(said, VoiceAnswer.NO, ConfirmationParser.parse(said))
+        assertEquals(VoiceAnswer.UNCLEAR, ConfirmationParser.parse("confirm or cancel"))
+    }
+
     private fun volume(action: String, stream: String = "media", percent: Int? = null) = LocalCommand.Run(
         "set_volume",
         buildMap { put("action", action); put("stream", stream); if (percent != null) put("percent", percent) },

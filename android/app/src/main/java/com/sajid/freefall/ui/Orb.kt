@@ -89,6 +89,21 @@ fun JarvisOrb(state: OrbState, level: () -> Float, eco: Boolean, modifier: Modif
             ),
             core, center,
         )
+        if (state == OrbState.LISTENING || state == OrbState.SPEAKING) {
+            val bars = if (eco) 20 else 36
+            for (i in 0 until bars) {
+                val angle = i * tau / bars
+                val wave = (sin(turn * tau * 12 + i * 0.9f) + 1f) / 2f
+                val inner = core * 1.08f
+                val outer = inner + core * (0.08f + 0.6f * wave * (0.25f + 0.75f * volume))
+                val direction = Offset(cos(angle), sin(angle))
+                drawLine(
+                    if (i % 2 == 0) color else Violet,
+                    center + direction * inner, center + direction * outer,
+                    strokeWidth = core * 0.06f, cap = StrokeCap.Round,
+                )
+            }
+        }
         // Tilted rings give the sphere depth.
         for (i in 0 until 3) {
             val start = turn * 360f * (if (i % 2 == 0) 1 else -1) + i * 120f

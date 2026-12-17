@@ -5,6 +5,11 @@ import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +46,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -68,11 +74,14 @@ fun RemoteFocus(tv: Boolean, content: @Composable () -> Unit) {
 @Composable
 fun TvButton(text: String, modifier: Modifier = Modifier, color: Color = Panel, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val pulse by rememberInfiniteTransition(label = "tvFocus")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "tvPulse")
     Button(
         onClick,
-        modifier.height(64.dp).widthIn(min = 180.dp).onFocusChanged { focused = it.isFocused }.scale(if (focused) 1.08f else 1f),
+        modifier.height(64.dp).widthIn(min = 180.dp).onFocusChanged { focused = it.isFocused }
+            .scale(if (focused) 1.08f + 0.04f * pulse else 1f),
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
-        border = BorderStroke(if (focused) 4.dp else 1.dp, if (focused) Color.White else Muted),
+        border = BorderStroke(if (focused) 4.dp + 3.dp * pulse else 1.dp, if (focused) lerp(Color.White, Cyan, pulse) else Muted),
     ) { Text(text, fontSize = 22.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal) }
 }
 

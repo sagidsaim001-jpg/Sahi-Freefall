@@ -1,7 +1,7 @@
 package com.sajid.freefall.core
 
 object ActionValidator {
-    const val MAX_TEXT = 1000
+    const val MAX_TEXT = 2000
 
     sealed interface Result {
         data class Valid(val call: ToolCall) : Result

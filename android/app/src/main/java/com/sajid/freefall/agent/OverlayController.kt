@@ -13,6 +13,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.AlphaAnimation
+import android.view.animation.Animation
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -68,6 +70,12 @@ class OverlayController(private val service: AccessibilityService) {
                 view.background = background(color, Color.TRANSPARENT).apply { setStroke(dp(if (focused) 3 else 1), if (focused) Color.WHITE else Color.TRANSPARENT) }
                 view.scaleX = if (focused) 1.06f else 1f
                 view.scaleY = view.scaleX
+                view.clearAnimation()
+                if (focused) view.startAnimation(AlphaAnimation(1f, 0.6f).apply {
+                    duration = 450
+                    repeatMode = Animation.REVERSE
+                    repeatCount = 7
+                })
             }
         }
         setOnClickListener { click() }

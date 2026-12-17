@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.View
 import com.sajid.freefall.core.OrbPhase
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -107,6 +108,21 @@ class OrbView(context: Context, private val level: () -> Float, private val eco:
             OrbPhase.IDLE -> Unit
         }
 
+        if (phase == OrbPhase.LISTENING) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = half * 0.05f
+            for (i in 0 until BARS) {
+                val angle = i * 2 * PI / BARS
+                val wave = (sin(time / 110.0 + i * 0.9) + 1).toFloat() / 2f
+                val inner = core + half * 0.05f
+                val outer = inner + half * (0.04f + 0.24f * wave * (0.25f + 0.75f * volume))
+                val dx = cos(angle).toFloat()
+                val dy = sin(angle).toFloat()
+                paint.color = if (i % 2 == 0) CYAN else VIOLET
+                canvas.drawLine(cx + dx * inner, cy + dy * inner, cx + dx * outer, cy + dy * outer, paint)
+            }
+        }
+
         paint.color = Color.WHITE
         paint.strokeWidth = half * 0.09f
         when (phase) {
@@ -151,6 +167,7 @@ class OrbView(context: Context, private val level: () -> Float, private val eco:
     }
 
     private companion object {
+        const val BARS = 24
         val CYAN = 0xFF22D3EE.toInt()
         val BLUE = 0xFF3B82F6.toInt()
         val VIOLET = 0xFF8B5CF6.toInt()

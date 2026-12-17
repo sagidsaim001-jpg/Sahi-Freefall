@@ -53,7 +53,7 @@ object GeminiProtocol {
                 "realtimeInputConfig",
                 JSONObject()
                     .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
-                    .put("automaticActivityDetection", JSONObject().put("silenceDurationMs", 500)),
+                    .put("automaticActivityDetection", JSONObject().put("silenceDurationMs", 1500)),
             )
             .put("sessionResumption", resumption)
             .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
