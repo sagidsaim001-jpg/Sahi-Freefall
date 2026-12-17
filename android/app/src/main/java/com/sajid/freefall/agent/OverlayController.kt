@@ -461,9 +461,8 @@ class OverlayController(private val service: AccessibilityService) {
 
     /** Adds a persistent, non-interactive annotation layer over the current app. */
     fun addAnnotation(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
-        var layer = annotations
-        if (layer == null) {
-            layer = AnnotationView(service)
+        val layer = annotations ?: run {
+            val created = AnnotationView(service)
             val p = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -473,8 +472,9 @@ class OverlayController(private val service: AccessibilityService) {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT,
             ).apply { gravity = Gravity.TOP or Gravity.START }
-            if (!runCatching { windows.addView(layer, p) }.isSuccess) return
-            annotations = layer
+            if (!runCatching { windows.addView(created, p) }.isSuccess) return
+            annotations = created
+            created
         }
         layer.add(x1, y1, x2, y2, color)
     }
@@ -486,10 +486,9 @@ class OverlayController(private val service: AccessibilityService) {
 
     /** Moves the visible cursor without its short auto-hide timer. */
     fun moveCursor(x: Int, y: Int) {
-        var view = pointer
-        if (view == null) {
+        val view = pointer ?: run {
             showPointer(x, y)
-            view = pointer ?: return
+            pointer ?: return
         }
         view.removeCallbacks(removePointer)
         val p = view.layoutParams as? WindowManager.LayoutParams ?: return
