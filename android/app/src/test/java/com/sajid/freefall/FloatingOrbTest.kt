@@ -68,6 +68,14 @@ class OverlayControllerTest {
         assertFalse(overlay.isConfirmationShowing)
     }
 
+    @Test fun thePointerAppearsAndStopRemovesIt() {
+        val overlay = OverlayController(service())
+        overlay.showPointer(100, 200)
+        assertTrue(overlay.isPointerShowing)
+        overlay.hideAll()
+        assertFalse(overlay.isPointerShowing)
+    }
+
     @Test fun stoppingTaskControlsKeepsTheOrb() {
         val overlay = OverlayController(service())
         overlay.render(UiState(), showOrb = true)

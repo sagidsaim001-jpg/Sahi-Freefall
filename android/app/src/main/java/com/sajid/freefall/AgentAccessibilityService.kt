@@ -205,13 +205,25 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
 
     override suspend fun click(element: UiElement): Boolean {
         var node = nodeFor(element) ?: return false
+        point(element.centerX, element.centerY)
         var hops = 0
         while (!node.isClickable && hops++ < 4) node = node.parent ?: break
         if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-        return tapAt(element.centerX, element.centerY)
+        return tap(element.centerX, element.centerY)
+    }
+
+    /** Shows the person where the action will happen, just before it does. */
+    private suspend fun point(x: Int, y: Int) {
+        overlay?.showPointer(x, y)
+        delay(300)
     }
 
     override suspend fun tapAt(x: Int, y: Int): Boolean {
+        point(x, y)
+        return tap(x, y)
+    }
+
+    private suspend fun tap(x: Int, y: Int): Boolean {
         val metrics = displayMetrics()
         val px = x.coerceIn(1, metrics.widthPixels - 2).toFloat()
         val py = y.coerceIn(1, metrics.heightPixels - 2).toFloat()
@@ -272,6 +284,7 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     override suspend fun setText(element: UiElement, text: String): Boolean {
         val node = nodeFor(element) ?: return false
         if (node.isPassword) return false
+        point(element.centerX, element.centerY)
         node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)

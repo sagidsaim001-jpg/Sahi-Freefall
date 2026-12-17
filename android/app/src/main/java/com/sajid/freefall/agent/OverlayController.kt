@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -39,6 +40,10 @@ class OverlayController(private val service: AccessibilityService) {
     private var panel: Panel? = null
     private var passThrough = false
 
+    private var pointer: View? = null
+    private val removePointer = Runnable { hidePointer() }
+
+    val isPointerShowing get() = pointer != null
     val isOrbShowing get() = orb != null
     val isPanelShowing get() = panel != null
     val isConfirmationShowing get() = card != null
@@ -357,8 +362,41 @@ class OverlayController(private val service: AccessibilityService) {
         panel?.root?.visibility = own
     }
 
+    // ---- pointer ----
+
+    /** Shows the arrow with its tip at a screen position. It never takes touches or focus. */
+    fun showPointer(x: Int, y: Int) {
+        hidePointer()
+        val size = dp(if (tv) 48 else 34)
+        val p = params(size, Gravity.TOP or Gravity.START).apply {
+            height = size
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            this.x = x
+            this.y = y
+        }
+        val view = PointerView(service)
+        if (!runCatching { windows.addView(view, p) }.isSuccess) return
+        pointer = view
+        // A short slide onto the target catches the eye.
+        view.translationX = size * 0.3f
+        view.translationY = size * 0.3f
+        view.animate().translationX(0f).translationY(0f).setDuration(220).start()
+        view.postDelayed(removePointer, 1_200)
+    }
+
+    fun hidePointer() {
+        pointer?.removeCallbacks(removePointer)
+        remove(pointer)
+        pointer = null
+    }
+
     /** Stops task controls. The idle orb stays. */
     fun hideAll() {
+        hidePointer()
         showStop(false)
         hideConfirmation()
     }
