@@ -127,7 +127,7 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
                     else -> askMic()
                 }
             }
-            RoundControl("■", "Stop", true, Danger) { buzz(); controller.stopTask("Stopped.") }
+            RoundControl("■", "Stop", true, Danger) { buzz(); controller.stopByUser() }
         }
     }
 
@@ -161,7 +161,11 @@ private fun Header(state: UiState, model: String, eco: Boolean, openSettings: ()
             }
             if (state.micOn || state.screenOn) {
                 Text(
-                    listOfNotNull("● MIC LIVE".takeIf { state.micOn }, "● SCREEN SHARED".takeIf { state.screenOn }).joinToString("   "),
+                    listOfNotNull(
+                        "● MIC LIVE".takeIf { state.micOn },
+                        "● LIVE MODE · MAX 5 MIN".takeIf { state.liveMode },
+                        "● SCREEN SHARED".takeIf { state.screenOn },
+                    ).joinToString("   "),
                     fontSize = 11.sp, color = Danger, fontWeight = FontWeight.Bold,
                 )
             }
