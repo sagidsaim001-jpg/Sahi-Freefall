@@ -54,6 +54,8 @@ data class UiState(
     val interaction: Boolean = false,
     val thinking: Boolean = false,
     val completed: Boolean = false,
+    /** Explicit user-started continuous voice window, capped at five minutes. */
+    val liveMode: Boolean = false,
 ) {
     val phase: OrbPhase get() = OrbPhase.of(
         confirming = confirmation != null,
@@ -114,6 +116,8 @@ class AgentController(private val context: Context) {
 
     private var tracker: InteractionTracker? = null
     private var ticker: Job? = null
+    private var liveTimeout: Job? = null
+    private var liveMode = false
     private var finishing: Job? = null
     private var openedAt = 0L
     private var errorSince = 0L
@@ -197,8 +201,18 @@ class AgentController(private val context: Context) {
         if (micWanted) return
         micWanted = true
         stopLatch = false
+        liveMode = true
+        liveTimeout?.cancel()
+        _state.update { it.copy(liveMode = true, error = null, status = "Live voice mode · up to 5 minutes") }
+        liveTimeout = scope.launch {
+            delay(LIVE_SESSION_MS)
+            if (liveMode) endSession()
+        }
         if (!ensureSession()) {
             micWanted = false
+            liveMode = false
+            liveTimeout?.cancel()
+            _state.update { it.copy(liveMode = false) }
             return
         }
         try {
@@ -235,12 +249,18 @@ class AgentController(private val context: Context) {
 
     fun onVoiceServiceFailed(message: String) {
         micWanted = false
+        liveMode = false
+        liveTimeout?.cancel()
+        _state.update { it.copy(liveMode = false) }
         fail(message)
     }
 
     fun stopVoice() {
         val wasOn = mic != null
         micWanted = false
+        liveMode = false
+        liveTimeout?.cancel()
+        _state.update { it.copy(liveMode = false) }
         mic?.stop()
         mic = null
         if (wasOn) session?.send(GeminiProtocol.audioEnd())
@@ -282,7 +302,6 @@ class AgentController(private val context: Context) {
     }
 
     private fun tick() {
-        val t = tracker ?: return
         val now = SystemClock.uptimeMillis()
         val current = _state.value
         if (current.error != null) {
@@ -290,6 +309,10 @@ class AgentController(private val context: Context) {
             if (now - errorSince > 6_000) endSession()
             return
         }
+        // Continuous Live mode deliberately ignores one-shot idle/turn-complete rules.
+        // The independent five-minute deadline is the only automatic session end.
+        if (liveMode) return
+        val t = tracker ?: return
         if (current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
             t.activity(now)
             return
@@ -325,11 +348,12 @@ class AgentController(private val context: Context) {
 
     /** STOP from a floating control, a notification or the remote. */
     fun stopByUser() {
-        if (_state.value.interaction) endSession() else stopTask("Stopped by the user.")
+        if (_state.value.interaction || liveMode || micWanted) endSession()
+        else stopTask("Stopped by the user.")
     }
 
     fun onScreenOff() {
-        if (_state.value.interaction) endSession()
+        if (_state.value.interaction || liveMode) endSession()
     }
 
     /** Keys from the Accessibility filter. True means the key is Jarvis's and stops here. */
@@ -355,6 +379,8 @@ class AgentController(private val context: Context) {
 
     fun endSession() {
         ticker?.cancel()
+        liveTimeout?.cancel()
+        liveMode = false
         finishing?.cancel()
         tracker = null
         stopTask("Session ended.")
@@ -369,7 +395,7 @@ class AgentController(private val context: Context) {
         pendingText = null
         stopScreen()
         _state.update {
-            it.copy(connection = ConnectionState.Disconnected, error = null, interaction = false, thinking = false, completed = false)
+            it.copy(connection = ConnectionState.Disconnected, error = null, interaction = false, thinking = false, completed = false, liveMode = false)
         }
         refresh("Session ended.")
     }
@@ -563,7 +589,7 @@ class AgentController(private val context: Context) {
             command == LocalCommand.Stop -> {
                 stopTask("Stopped by voice.")
                 utterance = ""
-                if (tracker != null) endSession()
+                if (liveMode || tracker != null) endSession()
             }
             command == LocalCommand.Pause -> pauseTask()
             else -> {
@@ -887,6 +913,7 @@ class AgentController(private val context: Context) {
     }
 
     private companion object {
+        const val LIVE_SESSION_MS = 5 * 60 * 1000L
         val READ_ONLY = setOf("get_visible_screen_summary", "find_visible_element", "capture_screen_frame")
     }
 }
