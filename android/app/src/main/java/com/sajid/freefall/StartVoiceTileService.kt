@@ -39,8 +39,12 @@ class StartVoiceTileService : TileService() {
         super.onClick()
         val controller = com.sajid.freefall.JarvisApp.controller(this)
         val state = controller.state.value
-        if (state.liveMode || state.micOn || state.screenOn) {
+        if (state.liveMode || state.micOn) {
             controller.stopByUser()
+            return
+        }
+        if (state.screenOn) {
+            controller.stopScreen()
             return
         }
         val intent = Intent(this, MainActivity::class.java)
