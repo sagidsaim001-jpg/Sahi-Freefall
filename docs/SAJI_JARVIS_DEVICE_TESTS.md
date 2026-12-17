@@ -33,3 +33,8 @@ add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessib
 | 24 | "Brightness 40 percent" before and after allowing "Modify system settings" | Permission message first, then it changes |
 | 25 | "5 minute ka timer lagao", "subah 7 baje alarm lagao" | The clock app has the timer and alarm |
 | 26 | Use the Quick Controls on phone and TV | Each button acts; TV focus moves across rows |
+| 27 | Leave the floating orb alone for 10 seconds, then touch it | It fades but stays visible, then returns |
+| 28 | Open the mic and stay silent | It closes after about 45 seconds |
+| 29 | On TV, press the assigned remote button | The mic opens; pressing again closes it |
+| 30 | Play music on the device, then open the mic | The music pauses, and resumes when the mic closes |
+| 31 | Give a command | Jarvis says what it did |
