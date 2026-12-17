@@ -184,6 +184,14 @@ class AgentController(private val context: Context) {
         override suspend fun screenshot() = service?.screenshot() ?: false
         override fun copy(text: String) = service?.copy(text) ?: false
         override suspend fun longPress(element: UiElement) = service?.longPress(element) ?: false
+        override suspend fun longPressAt(x: Int, y: Int) = service?.longPressAt(x, y) ?: false
+        override suspend fun drag(fromX: Int, fromY: Int, toX: Int, toY: Int) =
+            service?.drag(fromX, fromY, toX, toY) ?: false
+        override fun movePointer(x: Int, y: Int) = service?.movePointer(x, y) ?: false
+        override fun drawAnnotation(x1: Int, y1: Int, x2: Int, y2: Int, color: String) =
+            service?.drawAnnotation(x1, y1, x2, y2, color) ?: false
+        override fun clearAnnotations() = service?.clearAnnotations() ?: false
+        override fun pressKey(key: String) = service?.pressKey(key) ?: false
     }
 
     // ---- session ----
@@ -1188,6 +1196,12 @@ class AgentController(private val context: Context) {
         "set_alarm" -> "Alarm ${call.args["hour"]}:${call.args["minute"]}"
         "copy_text" -> "Copy text"
         "long_press_element" -> "Press and hold ${call.args["element_id"]}"
+        "move_pointer" -> "Move pointer"
+        "click_pointer" -> "Pointer click"
+        "drag_pointer" -> "Drag pointer"
+        "draw_annotation" -> "Draw screen annotation"
+        "clear_annotations" -> "Clear screen annotations"
+        "press_key" -> "Keyboard ${call.args["key"]}"
         else -> call.name
     }
 
