@@ -36,6 +36,9 @@ class Settings(private val context: Context) {
     var instantCommands: Boolean
         get() = prefs.getBoolean("instant_commands", true)
         set(v) = put("instant_commands", v)
+    var learningEnabled: Boolean
+        get() = prefs.getBoolean("learning_enabled", true)
+        set(v) = put("learning_enabled", v)
     var confirmEveryAction: Boolean
         get() = prefs.getBoolean("confirm_every_action", false)
         set(v) = put("confirm_every_action", v)
