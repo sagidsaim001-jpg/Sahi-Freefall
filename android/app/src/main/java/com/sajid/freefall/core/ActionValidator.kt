@@ -52,7 +52,8 @@ object ActionValidator {
             else -> emptyList()
         }
         for (name in coordinateNames) {
-            if ((clean[name] as? Int) !in 0..1000) return Result.Invalid("'$name' must be between 0 and 1000.")
+            val coordinate = clean[name] as? Int ?: return Result.Invalid("'$name' must be a whole number.")
+            if (coordinate !in 0..1000) return Result.Invalid("'$name' must be between 0 and 1000.")
         }
         if (call.name == "set_volume") {
             val percent = clean["percent"] as? Int
