@@ -1,0 +1,22 @@
+# Phone test checklist: volume, settings and text entry
+
+Status: **not yet run on a physical device.** Automated tests use a simulated Android.
+
+Setup: uninstall the older debug build (each CI build has a new signing key), install the APK,
+add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessibility.
+
+| # | Say or do | Expected |
+|---|---|---|
+| 1 | "Volume down", "Volume up" | Media slider moves; short confirmation |
+| 2 | "Volume 50 percent", "Volume 100 percent" | Slider at half, then full |
+| 3 | "Mute volume", "Unmute" | Silent, then restored |
+| 4 | "Ringtone volume 30 percent", "Notification volume up" | The matching slider moves (some phones link the two) |
+| 5 | Turn on Do Not Disturb, then "Ringtone mute" | Either it mutes, or "Permission required"; never a false success |
+| 6 | "Open Wi-Fi settings", then Bluetooth, Display, Sound, Battery, Location, Storage, Hotspot | The right screen (Hotspot opens network settings) |
+| 7 | "Open YouTube", "Open Gallery", "Open an app that is not installed" | Opens, or says it is not installed |
+| 8 | "ChatGPT kholo", "ChatGPT mein likho hello how are you" | Text appears in the message box and is not sent |
+| 9 | "Ab send kar do" | A confirmation appears; it sends only after yes |
+| 10 | "Text clear karo", then on a form "next field" | Field empties; focus moves |
+| 11 | On a login screen, ask to type a password | Refused |
+| 12 | Give a multi-step request and say "ruko" | Remaining steps are cancelled |
+| 13 | On Android TV, move through the app with the remote | D-pad focus works as before |

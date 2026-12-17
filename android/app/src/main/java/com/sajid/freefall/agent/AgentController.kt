@@ -16,6 +16,7 @@ import com.sajid.freefall.ai.Instruction
 import com.sajid.freefall.ai.Network
 import com.sajid.freefall.audio.MicCapture
 import com.sajid.freefall.audio.PcmPlayer
+import com.sajid.freefall.control.VolumeController
 import com.sajid.freefall.core.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -135,7 +136,7 @@ class AgentController(private val context: Context) {
     /** Calls the server dropped while the person was answering by voice; reported as text instead. */
     private val detached = HashSet<String>()
 
-    private val executor = ActionExecutor(Device(), ConfirmationGate { askUser(it) })
+    private val executor = ActionExecutor(Device(), ConfirmationGate { askUser(it) }, VolumeController(context))
     private val startedAt = HashMap<String, Long>()
     private val queue = ActionQueue(
         scope,
@@ -166,6 +167,8 @@ class AgentController(private val context: Context) {
         override fun openScreen(screen: String) = service?.openScreen(screen) ?: false
         override suspend fun settle() { service?.settle() }
         override fun captureFrame() = sendLatestFrame()
+        override fun fieldText(element: UiElement) = service?.fieldText(element)
+        override suspend fun focus(element: UiElement) = service?.focus(element) ?: false
     }
 
     // ---- session ----
@@ -440,7 +443,7 @@ class AgentController(private val context: Context) {
         stopLatch = false
         markSpeechEnd(SystemClock.uptimeMillis())
         val command = if (settings.instantCommands) CommandRouter.route(text) else null
-        if (command != null && (command !is LocalCommand.Run || AgentAccessibilityService.instance != null)) {
+        if (command != null && (command !is LocalCommand.Run || canRunLocally(command))) {
             runLocal(command)
             return
         }
@@ -486,7 +489,7 @@ class AgentController(private val context: Context) {
             LocalCommand.Pause -> pauseTask()
             LocalCommand.Resume -> resumeTask()
             is LocalCommand.Run -> {
-                val key = command.tool + command.args
+                val key = actionKey(command.tool, command.args)
                 val id = "local-${SystemClock.uptimeMillis()}"
                 recentLocal[key] = SystemClock.uptimeMillis() to null
                 enqueue(ToolCall(id, command.tool, command.args))
@@ -596,11 +599,11 @@ class AgentController(private val context: Context) {
                 // A new request after Stop releases the latch.
                 if (stopLatch && SystemClock.uptimeMillis() - stoppedAt > 1_500) stopLatch = false
                 if (command == LocalCommand.Resume) resumeTask()
-                else if (command is LocalCommand.Run && settings.instantCommands && AgentAccessibilityService.instance != null) {
+                else if (command is LocalCommand.Run && settings.instantCommands && canRunLocally(command)) {
                     // Wait briefly so a longer sentence is not cut into a command.
                     routeJob = scope.launch {
                         delay(600)
-                        val key = command.tool + command.args
+                        val key = actionKey(command.tool, command.args)
                         val byModel = SystemClock.uptimeMillis() - (modelRan[key] ?: -10_000L) < 5_000
                         if (!queue.isBusy && !byModel && !recentlyRan(key)) runLocal(command)
                     }
@@ -608,6 +611,10 @@ class AgentController(private val context: Context) {
             }
         }
     }
+
+    /** Volume works without screen control; everything else needs the Accessibility service. */
+    private fun canRunLocally(command: LocalCommand.Run) =
+        command.tool == "set_volume" || AgentAccessibilityService.instance != null
 
     private fun recentlyRan(key: String) = recentLocal[key]?.let { SystemClock.uptimeMillis() - it.first < 5_000 } == true
 
@@ -635,7 +642,7 @@ class AgentController(private val context: Context) {
             return
         }
         // The local engine may already have run this exact instant command.
-        val key = call.name + call.args
+        val key = actionKey(call.name, call.args)
         if (recentlyRan(key)) {
             val done = recentLocal.remove(key)?.second
             respond(call, done ?: ToolResult.ok("The phone is already performing this instantly. Do not repeat it."))
@@ -674,11 +681,11 @@ class AgentController(private val context: Context) {
         tracker?.activity(SystemClock.uptimeMillis())
         if (call.name !in READ_ONLY) lastActionError = if (result.ok || declined) null else result.message
         if (call.id.startsWith("local-")) {
-            val key = call.name + call.args
+            val key = actionKey(call.name, call.args)
             recentLocal[key]?.let { recentLocal[key] = it.first to result }
         } else if (detached.remove(call.id)) {
             // Also stops the model from running the same action a second time.
-            recentLocal[call.name + call.args] = SystemClock.uptimeMillis() to result
+            recentLocal[actionKey(call.name, call.args)] = SystemClock.uptimeMillis() to result
             tracker?.awaitingModel(SystemClock.uptimeMillis())
             session?.send(
                 GeminiProtocol.text(
@@ -903,6 +910,10 @@ class AgentController(private val context: Context) {
         "find_visible_element" -> "Find on screen"
         "get_visible_screen_summary" -> "Read the screen"
         "capture_screen_frame" -> "Look at the screen"
+        "set_volume" -> "Volume ${call.args["stream"] ?: "media"} ${call.args["action"]}" + (call.args["percent"]?.let { " $it%" } ?: "")
+        "get_volume" -> "Read the volume"
+        "clear_text" -> "Clear text"
+        "focus_next_field" -> "Next field"
         else -> call.name
     }
 
@@ -914,6 +925,6 @@ class AgentController(private val context: Context) {
 
     private companion object {
         const val LIVE_SESSION_MS = 5 * 60 * 1000L
-        val READ_ONLY = setOf("get_visible_screen_summary", "find_visible_element", "capture_screen_frame")
+        val READ_ONLY = setOf("get_visible_screen_summary", "find_visible_element", "capture_screen_frame", "get_volume")
     }
 }

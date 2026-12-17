@@ -13,7 +13,7 @@ object SafetyPolicy {
     private val financialSegments = setOf("pay", "upi", "hbl", "ubl")
     /** The agent must not operate its own settings or confirmation buttons. */
     private const val OWN_PACKAGE = "com.sajid.freefall"
-    private val messaging = listOf("whatsapp", "telegram", "messaging", "com.android.mms", "android.gm", "mail", "instagram", "facebook", "orca", "snapchat", "twitter", "linkedin", "discord", "signal", "slack")
+    private val messaging = listOf("whatsapp", "telegram", "messaging", "com.android.mms", "android.gm", "mail", "instagram", "facebook", "orca", "snapchat", "twitter", "linkedin", "discord", "signal", "slack", "openai.chatgpt")
 
     private val sensitiveWords = Regex(
         "(?<![\\p{L}\\p{N}])(send|sent|pay|buy|purchase|order|checkout|subscribe|delete|remove|erase|uninstall|reset|" +

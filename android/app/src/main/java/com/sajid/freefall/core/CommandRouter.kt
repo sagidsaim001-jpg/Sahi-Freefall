@@ -38,6 +38,22 @@ object CommandRouter {
 
     private fun scroll(direction: String) = LocalCommand.Run("scroll_screen", mapOf("direction" to direction))
 
+    private val settingsNames = mapOf(
+        "wifi" to "wifi", "wi fi" to "wifi", "bluetooth" to "bluetooth", "display" to "display",
+        "sound" to "sound", "battery" to "battery", "app" to "apps", "apps" to "apps",
+        "accessibility" to "accessibility", "language" to "language", "date and time" to "date_time",
+        "date time" to "date_time", "location" to "location", "network" to "network", "hotspot" to "hotspot",
+        "storage" to "storage", "installed apps" to "installed_apps", "connected device" to "connected_devices",
+        "connected devices" to "connected_devices", "available network" to "internet_panel",
+    )
+    private val settingsPatterns = listOf(
+        Regex("(?:open|show) (.+) settings?"),
+        Regex("(.+) settings? (?:kholo|khol do|open karo|open kar do|open|dikhao)"),
+    )
+
+    private fun settingsScreen(text: String): String? =
+        settingsPatterns.firstNotNullOfOrNull { it.matchEntire(text) }?.let { settingsNames[it.groupValues[1]] }
+
     fun normalize(input: String): String = input.lowercase()
         .replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ")
         .split(' ').filter { it.isNotBlank() && it !in filler }
@@ -50,6 +66,8 @@ object CommandRouter {
         if (text in pause) return LocalCommand.Pause
         if (text in resume) return LocalCommand.Resume
         commands.firstOrNull { it.first.matches(text) }?.let { return it.second }
+        VolumeCommandParser.parse(text)?.let { return it }
+        settingsScreen(text)?.let { return LocalCommand.Run("open_accessible_screen", mapOf("screen" to it)) }
         for (pattern in openPatterns) {
             val app = pattern.matchEntire(text)?.groupValues?.get(1) ?: continue
             val words = app.split(' ')

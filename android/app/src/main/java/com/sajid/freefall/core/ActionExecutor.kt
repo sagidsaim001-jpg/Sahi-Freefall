@@ -18,6 +18,15 @@ interface DeviceControl {
     /** Waits for the UI to stop changing, up to a short limit. */
     suspend fun settle()
     fun captureFrame(): Boolean
+    /** The text now in a field, "" when empty, or null when it cannot be read back. */
+    fun fieldText(element: UiElement): String? = null
+    suspend fun focus(element: UiElement): Boolean = click(element)
+}
+
+/** Actions that use ordinary Android APIs and therefore work without the Accessibility service. */
+interface VolumeControl {
+    fun setVolume(stream: String, action: String, percent: Int?): ToolResult
+    fun volumes(): ToolResult
 }
 
 data class ConfirmRequest(val action: String, val appPackage: String, val details: String, val reason: String)
@@ -28,7 +37,11 @@ fun interface ConfirmationGate {
 }
 
 /** Validates, checks safety, performs and then verifies one tool call. */
-class ActionExecutor(private val device: DeviceControl, private val gate: ConfirmationGate) {
+class ActionExecutor(
+    private val device: DeviceControl,
+    private val gate: ConfirmationGate,
+    private val volume: VolumeControl? = null,
+) {
     private val history = object : LinkedHashMap<Int, Map<String, UiElement>>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Map<String, UiElement>>?) = size > 8
     }
@@ -42,6 +55,11 @@ class ActionExecutor(private val device: DeviceControl, private val gate: Confir
             return if (device.captureFrame()) ToolResult.ok("A fresh frame was sent.")
             else ToolResult.fail("No frame available: screen sharing is off, or the screen is private.")
         }
+        if (call.name == "set_volume" || call.name == "get_volume") {
+            val control = volume ?: return ToolResult.fail("Volume control is not available.")
+            return if (call.name == "get_volume") control.volumes()
+            else control.setVolume(call.args["stream"] as? String ?: "media", call.args["action"] as String, call.args["percent"] as? Int)
+        }
         if (!device.isReady()) return ToolResult.fail("Screen control is off. The user must enable SAJI JARVIS in Accessibility settings.")
         return when (call.name) {
             "get_visible_screen_summary" -> read()?.let { ToolResult.ok("Current screen.", summary(it)) } ?: unreadable()
@@ -52,7 +70,9 @@ class ActionExecutor(private val device: DeviceControl, private val gate: Confir
             "type_text" -> type(call)
             "press_back" -> act("Pressed Back.") { device.back() }
             "press_home" -> act("Went to the home screen.") { device.home() }
-            "open_accessible_screen" -> act("Opened ${call.args["screen"]}.") { device.openScreen(call.args["screen"] as String) }
+            "open_accessible_screen" -> openScreen(call.args["screen"] as String)
+            "clear_text" -> clear(call)
+            "focus_next_field" -> focusNext()
             "launch_app" -> launch(call.args["app_name"] as String)
             else -> ToolResult.fail("Tool '${call.name}' cannot be executed here.")
         }
@@ -155,11 +175,49 @@ class ActionExecutor(private val device: DeviceControl, private val gate: Confir
             target = locate(screen) ?: return stale(screen)
         }
         if (!device.setText(target, text)) return ToolResult.fail("This app refused assisted text entry.")
+        device.settle()
+        val written = device.fieldText(target)
+        if (written != null && !written.contains(text)) {
+            return ToolResult.fail("The text did not appear in the field. This app may block assisted typing.", read()?.let(::summary) ?: emptyMap())
+        }
         if (submit && !device.submit(target)) {
             device.settle()
             return ToolResult.fail("Text was typed, but the enter key could not be pressed. Tap the search or go button instead.", read()?.let(::summary) ?: emptyMap())
         }
         return act(if (submit) "Typed and submitted." else "Typed the text.") { true }
+    }
+
+    private suspend fun openScreen(screen: String): ToolResult {
+        val note = when (screen) {
+            "recents", "notifications", "quick_settings" -> ""
+            "hotspot" -> " Tap Hotspot and tethering there; Android does not let apps switch it."
+            else -> " Nothing has been changed yet."
+        }
+        return act("Opened $screen.$note") { device.openScreen(screen) }
+    }
+
+    private suspend fun clear(call: ToolCall): ToolResult {
+        val id = call.args["element_id"] as? String
+        val screen = read() ?: return unreadable()
+        val target = (if (id != null) resolve(screen, id, call.args["screen_id"] as Int)
+        else screen.elements.firstOrNull { it.focused && it.editable })
+            ?: return ToolResult.fail("No editable field found. Tap a text field first.", summary(screen))
+        if (!target.editable) return ToolResult.fail("That element is not a text field.", summary(screen))
+        approve(SafetyPolicy.assessType(screen, target, "", false), "Clear", screen.packageName, target.label)?.let { return it }
+        if (!device.setText(target, "")) return ToolResult.fail("This app refused assisted text entry.")
+        device.settle()
+        if (!device.fieldText(target).isNullOrEmpty()) return ToolResult.fail("The field still has text in it.")
+        return act("Cleared the field.") { true }
+    }
+
+    private suspend fun focusNext(): ToolResult {
+        val screen = read() ?: return unreadable()
+        if (SafetyPolicy.isBlockedPackage(screen.packageName)) return ToolResult.fail("Blocked: this screen must be handled by you.")
+        val fields = screen.elements.filter { it.editable }
+        val next = fields.getOrNull(fields.indexOfFirst { it.focused } + 1)
+            ?: return ToolResult.fail("There is no next text field on this screen.", summary(screen))
+        if (next.password) return ToolResult.fail("The next field is a password field. Please fill it yourself.")
+        return act("Moved to the next field.") { device.focus(next) }
     }
 
     private suspend fun launch(name: String): ToolResult {

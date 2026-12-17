@@ -12,7 +12,13 @@ data class ToolSpec(val name: String, val description: String, val params: List<
 
 /** Single source of truth for the Gemini function declarations and the local validator. */
 object Tools {
-    val SCREENS = listOf("settings", "wifi", "bluetooth", "display", "apps", "recents", "notifications", "quick_settings")
+    val SCREENS = listOf(
+        "settings", "wifi", "bluetooth", "display", "apps", "recents", "notifications", "quick_settings",
+        "sound", "battery", "accessibility", "language", "date_time", "location", "network", "hotspot",
+        "storage", "installed_apps", "connected_devices", "internet_panel", "volume_panel", "do_not_disturb_access",
+    )
+    val STREAMS = listOf("media", "ring", "notification", "alarm", "call")
+    val VOLUME_ACTIONS = listOf("up", "down", "set", "mute", "unmute")
     val DIRECTIONS = listOf("up", "down", "left", "right")
 
     private val elementId = Param("element_id", "STRING", "Element id such as e12 from the latest screen summary", true)
@@ -42,6 +48,25 @@ object Tools {
         ToolSpec("press_back", "Android Back."),
         ToolSpec("press_home", "Go to the Android home screen."),
         ToolSpec("open_accessible_screen", "Open a supported system screen.", listOf(Param("screen", "STRING", "Which screen", true, SCREENS))),
+        ToolSpec(
+            "set_volume",
+            "Change the phone's volume. Works without screen control.",
+            listOf(
+                Param("action", "STRING", "up, down, set, mute or unmute", true, VOLUME_ACTIONS),
+                Param("stream", "STRING", "Which volume; omit for media", options = STREAMS),
+                Param("percent", "INTEGER", "0..100, required when action is set"),
+            ),
+        ),
+        ToolSpec("get_volume", "Read the current volume of every stream as a percentage."),
+        ToolSpec(
+            "clear_text",
+            "Empty a text field.",
+            listOf(
+                Param("element_id", "STRING", "Target field; omit to use the focused field"),
+                Param("screen_id", "INTEGER", "screen_id for element_id"),
+            ),
+        ),
+        ToolSpec("focus_next_field", "Move to the next text field on the screen."),
         ToolSpec("capture_screen_frame", "Send a fresh frame of the shared screen (needs screen sharing)."),
         ToolSpec("get_task_status", "Report queued and recent actions."),
         ToolSpec("stop_current_task", "Cancel all pending actions."),

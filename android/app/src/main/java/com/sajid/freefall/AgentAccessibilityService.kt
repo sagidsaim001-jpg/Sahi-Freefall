@@ -16,13 +16,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings as AndroidSettings
 import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.sajid.freefall.agent.OverlayController
+import com.sajid.freefall.control.SystemSettingsController
 import com.sajid.freefall.core.AppInfo
 import com.sajid.freefall.core.DeviceControl
 import com.sajid.freefall.core.ScreenSnapshot
@@ -277,6 +277,18 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
+    override fun fieldText(element: UiElement): String? {
+        // The node found before typing; refresh() re-reads it from the app.
+        val node = nodeFor(element) ?: return null
+        if (!node.refresh() || node.isPassword) return null
+        return if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+    }
+
+    override suspend fun focus(element: UiElement): Boolean {
+        val node = nodeFor(element) ?: return false
+        return node.performAction(AccessibilityNodeInfo.ACTION_FOCUS) || click(element)
+    }
+
     override suspend fun submit(element: UiElement): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         val node = nodeFor(element) ?: return false
@@ -304,12 +316,7 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
         "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
         "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        "settings" -> start(Intent(AndroidSettings.ACTION_SETTINGS))
-        "wifi" -> start(Intent(AndroidSettings.ACTION_WIFI_SETTINGS))
-        "bluetooth" -> start(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))
-        "display" -> start(Intent(AndroidSettings.ACTION_DISPLAY_SETTINGS))
-        "apps" -> start(Intent(AndroidSettings.ACTION_APPLICATION_SETTINGS))
-        else -> false
+        else -> SystemSettingsController.intents(screen).any(::start)
     }
 
     private fun start(intent: Intent): Boolean = runCatching {
