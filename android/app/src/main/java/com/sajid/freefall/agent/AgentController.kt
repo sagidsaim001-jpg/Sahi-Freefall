@@ -1216,6 +1216,9 @@ class AgentController(private val context: Context) {
         const val LIVE_SESSION_MS = 5 * 60 * 1000L
         const val SPOKEN_OFFLINE = "local-offline-"
         val NO_SCREEN_CONTROL = setOf("set_volume", "media_control", "set_torch", "set_brightness")
-        val READ_ONLY = setOf("get_visible_screen_summary", "find_visible_element", "capture_screen_frame", "get_volume")
+        val READ_ONLY = setOf(
+            "get_visible_screen_summary", "find_visible_element", "capture_screen_frame", "get_volume",
+            "move_pointer", "draw_annotation", "clear_annotations",
+        )
     }
 }
