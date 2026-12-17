@@ -3,13 +3,12 @@ package com.sajid.freefall
 import android.content.Intent
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import com.sajid.freefall.agent.AgentController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /** User-invoked Quick Settings entry point for SAiM voice sessions. */
@@ -20,8 +19,9 @@ class StartVoiceTileService : TileService() {
         super.onStartListening()
         scope.coroutineContext.cancelChildren()
         scope.launch {
-            AgentControllerState.collect(this@StartVoiceTileService) { active ->
+            com.sajid.freefall.JarvisApp.controller(this@StartVoiceTileService).state.collect { state ->
                 val tile = qsTile ?: return@collect
+                val active = state.liveMode || state.micOn || state.screenOn
                 tile.label = "SAiM"
                 tile.subtitle = if (active) "Active · tap to stop" else "Tap to start"
                 tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
@@ -55,11 +55,3 @@ class StartVoiceTileService : TileService() {
     }
 }
 
-/** Avoid retaining an Activity in the tile's flow collector. */
-private object AgentControllerState {
-    suspend fun collect(service: StartVoiceTileService, emit: (Boolean) -> Unit) {
-        com.sajid.freefall.JarvisApp.controller(service).state.collect { state ->
-            emit(state.liveMode || state.micOn || state.screenOn)
-        }
-    }
-}
