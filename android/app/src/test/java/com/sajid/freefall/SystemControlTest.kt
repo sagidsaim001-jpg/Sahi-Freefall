@@ -160,6 +160,14 @@ class SystemActionTest {
 }
 
 class VolumeRoutingTest {
+    @Test fun theMicrophoneClosesAfter45SecondsWithoutACommand() {
+        val idle = MicIdle(0)
+        assertFalse(idle.expired(44_999))
+        idle.active(30_000)
+        assertFalse(idle.expired(45_000))
+        assertTrue(idle.expired(75_000))
+    }
+
     @Test fun deviceControlPhrases() {
         fun run(tool: String, key: String, value: Any) = LocalCommand.Run(tool, mapOf(key to value))
         assertEquals(run("media_control", "action", "next"), CommandRouter.route("Agla gaana"))

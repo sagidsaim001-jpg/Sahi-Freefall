@@ -43,6 +43,7 @@ class OverlayController(private val service: AccessibilityService) {
     private var pointer: View? = null
     private val removePointer = Runnable { hidePointer() }
 
+    val orbAlpha get() = orb?.alpha
     val isPointerShowing get() = pointer != null
     val isOrbShowing get() = orb != null
     val isPanelShowing get() = panel != null
@@ -107,10 +108,16 @@ class OverlayController(private val service: AccessibilityService) {
         } else {
             removePanel()
             if (showOrb) addOrb() else removeOrb()
-            orb?.phase = if (state.confirmation != null) OrbPhase.WAITING
+            val phase = if (state.confirmation != null) OrbPhase.WAITING
             else if (state.busy) OrbPhase.EXECUTING
             else if (state.micOn) OrbPhase.LISTENING
             else OrbPhase.IDLE
+            orb?.let {
+                if (it.phase != phase) {
+                    it.phase = phase
+                    wakeOrb()
+                }
+            }
         }
         stop?.visibility = if (passThrough || panel != null) View.GONE else View.VISIBLE
     }
@@ -142,6 +149,7 @@ class OverlayController(private val service: AccessibilityService) {
         view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    wakeOrb()
                     downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; dragging = false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -166,6 +174,7 @@ class OverlayController(private val service: AccessibilityService) {
             orb = view
             orbParams = p
             if (passThrough) view.visibility = View.INVISIBLE
+            wakeOrb()
         }
     }
 
@@ -178,7 +187,21 @@ class OverlayController(private val service: AccessibilityService) {
         p.y = (y.coerceIn(0f, 1f) * freeHeight()).toInt()
     }
 
+    private val fadeOrb = Runnable {
+        orb?.takeIf { it.phase == OrbPhase.IDLE }?.animate()?.alpha(IDLE_ALPHA)?.setDuration(600)?.start()
+    }
+
+    /** Fully visible now; faded again after ten idle seconds. */
+    private fun wakeOrb() {
+        val view = orb ?: return
+        view.removeCallbacks(fadeOrb)
+        view.animate().cancel()
+        view.alpha = 1f
+        view.postDelayed(fadeOrb, IDLE_AFTER_MS)
+    }
+
     private fun removeOrb() {
+        orb?.removeCallbacks(fadeOrb)
         remove(orb)
         orb = null
         orbParams = null
@@ -473,5 +496,10 @@ class OverlayController(private val service: AccessibilityService) {
         hideAll()
         removePanel()
         removeOrb()
+    }
+
+    private companion object {
+        const val IDLE_AFTER_MS = 10_000L
+        const val IDLE_ALPHA = 0.35f
     }
 }

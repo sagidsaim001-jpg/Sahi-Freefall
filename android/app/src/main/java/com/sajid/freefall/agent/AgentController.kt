@@ -205,14 +205,26 @@ class AgentController(private val context: Context) {
     }
 
     /** Starts the foreground service first; the microphone opens once Android accepts it. */
+    private var micIdle: MicIdle? = null
+    private val audioFocus = AudioFocus(context)
+
     fun startVoice() {
         if (micWanted) return
         micWanted = true
         stopLatch = false
         liveMode = true
         liveTimeout?.cancel()
-        _state.update { it.copy(liveMode = true, error = null, status = "Live voice mode · up to 5 minutes") }
+        _state.update { it.copy(liveMode = true, error = null, status = "Listening · closes after 45 s without a command") }
+        val idle = MicIdle(SystemClock.uptimeMillis()).also { micIdle = it }
         liveTimeout = scope.launch {
+            launch {
+                while (true) {
+                    delay(1_000)
+                    val now = SystemClock.uptimeMillis()
+                    if (speaking || prompter.speaking || confirmation != null || queue.isBusy || routeJob?.isActive == true) idle.active(now)
+                    else if (idle.expired(now)) endSession()
+                }
+            }
             delay(LIVE_SESSION_MS)
             if (liveMode) endSession()
         }
@@ -237,6 +249,7 @@ class AgentController(private val context: Context) {
             return
         }
         if (mic != null) return
+        audioFocus.hold()
         player()
         mic = MicCapture(
             onChunk = { pcm, level ->
@@ -244,7 +257,8 @@ class AgentController(private val context: Context) {
                 main.post {
                     if (mic == null) return@post
                     // Gemini must not hear Jarvis's own question.
-                    if (prompter.speaking) return@post
+                    // Nor its own spoken reply, which it could mistake for a command.
+                    if (prompter.speaking || speaking) return@post
                     (session ?: s)?.send(GeminiProtocol.audio(pcm))
                     onMicLevel(level)
                 }
@@ -271,6 +285,7 @@ class AgentController(private val context: Context) {
         _state.update { it.copy(liveMode = false) }
         mic?.stop()
         mic = null
+        audioFocus.release()
         if (wasOn) session?.send(GeminiProtocol.audioEnd())
         VoiceSessionService.stop(context)
         _level.value = 0f
@@ -444,6 +459,7 @@ class AgentController(private val context: Context) {
     fun submitText(input: String) {
         val text = input.trim()
         if (text.isEmpty()) return
+        micIdle?.active(SystemClock.uptimeMillis())
         _state.update { it.copy(transcript = text, reply = "", error = null) }
         stopLatch = false
         markSpeechEnd(SystemClock.uptimeMillis())
@@ -575,6 +591,7 @@ class AgentController(private val context: Context) {
     }
 
     private fun onTranscript(piece: String) {
+        micIdle?.active(SystemClock.uptimeMillis())
         if (speechStartedAt > 0 && firstSeen.add(Metric.TRANSCRIPT)) metrics.record(Metric.TRANSCRIPT, SystemClock.uptimeMillis() - speechStartedAt)
         // A pause starts a new utterance, so "stop" is recognised even mid-turn.
         val now = SystemClock.uptimeMillis()
@@ -631,6 +648,7 @@ class AgentController(private val context: Context) {
     private fun recentlyRan(key: String) = recentLocal[key]?.let { SystemClock.uptimeMillis() - it.first < 5_000 } == true
 
     private fun onToolCall(call: ToolCall) {
+        micIdle?.active(SystemClock.uptimeMillis())
         if (call.name in Tools.control) {
             val result = when (call.name) {
                 "stop_current_task" -> {

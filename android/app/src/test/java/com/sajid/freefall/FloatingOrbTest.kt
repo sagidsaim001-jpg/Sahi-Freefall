@@ -84,6 +84,14 @@ class OverlayControllerTest {
         assertFalse(overlay.isPanelShowing)
     }
 
+    @Test fun theIdleOrbFadesAfterTenSeconds() {
+        val overlay = OverlayController(service())
+        overlay.render(UiState(), showOrb = true)
+        assertEquals(1f, overlay.orbAlpha!!, 0.01f)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(12))
+        assertTrue(overlay.orbAlpha!! < 0.5f)
+    }
+
     @Test fun stoppingTaskControlsKeepsTheOrb() {
         val overlay = OverlayController(service())
         overlay.render(UiState(), showOrb = true)
