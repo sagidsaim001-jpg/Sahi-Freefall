@@ -40,7 +40,11 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = false
+            // Optimized production APK: R8 removes unreachable code and shrinks resources.
+            // Reuse the CI-managed debug signing identity so the APK remains installable.
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
