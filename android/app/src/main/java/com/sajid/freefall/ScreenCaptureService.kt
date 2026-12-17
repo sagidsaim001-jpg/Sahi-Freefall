@@ -27,7 +27,7 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Screen sharing for as long as the user keeps it on, with a persistent notification.
- * Frames are scaled, limited to about one per second, de-duplicated and kept in memory only.
+ * Frames are scaled, rate-limited, privacy-filtered and kept in memory only. Live Vision can send at up to 4 FPS.
  */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -149,7 +149,9 @@ class ScreenCaptureService : Service() {
             }
             val changed = gate.shouldSend(grid)
             val controller = JarvisApp.controller(this)
-            if (changed) {
+            // The user explicitly enables screen sharing before this service starts.
+            // Continuous mode sends a fresh JPEG at the configured cadence; diff mode saves data.
+            if (changed || controller.settings.continuousScreen) {
                 val out = ByteArrayOutputStream()
                 frame.compress(Bitmap.CompressFormat.JPEG, if (controller.settings.highQualityFrames) 70 else 55, out)
                 controller.onFrame(out.toByteArray())
