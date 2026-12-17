@@ -95,6 +95,7 @@ fun TvHome(controller: AgentController, openSettings: () -> Unit) {
         Text("SAJI JARVIS", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 6.sp)
         JarvisOrb(state.orb, { level.value }, controller.settings.ecoAnimations, Modifier.size(170.dp))
         Text(state.status, fontSize = 26.sp, textAlign = TextAlign.Center)
+        if (state.liveMode) Text("● LIVE VOICE · MAX 5 MIN · SAY “STOP” TO END", fontSize = 17.sp, color = Danger, textAlign = TextAlign.Center)
         state.error?.let { Text(it, fontSize = 20.sp, color = Danger, textAlign = TextAlign.Center) }
         if (state.reply.isNotEmpty()) Text(state.reply, fontSize = 20.sp, textAlign = TextAlign.Center, maxLines = 4)
         if (!state.screenControl) Text("Accessibility is not connected. Open TV Settings to turn it on.", fontSize = 20.sp, color = Amber)
