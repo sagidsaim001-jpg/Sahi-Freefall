@@ -42,6 +42,7 @@ class OverlayController(private val service: AccessibilityService) {
 
     private var pointer: View? = null
     private val removePointer = Runnable { hidePointer() }
+    private var annotations: AnnotationView? = null
 
     val orbAlpha get() = orb?.alpha
     val isPointerShowing get() = pointer != null
@@ -458,6 +459,45 @@ class OverlayController(private val service: AccessibilityService) {
 
     // ---- pointer ----
 
+    /** Adds a persistent, non-interactive annotation layer over the current app. */
+    fun addAnnotation(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
+        var layer = annotations
+        if (layer == null) {
+            layer = AnnotationView(service)
+            val p = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            if (!runCatching { windows.addView(layer, p) }.isSuccess) return
+            annotations = layer
+        }
+        layer.add(x1, y1, x2, y2, color)
+    }
+
+    fun clearAnnotations() {
+        remove(annotations)
+        annotations = null
+    }
+
+    /** Moves the visible cursor without its short auto-hide timer. */
+    fun moveCursor(x: Int, y: Int) {
+        var view = pointer
+        if (view == null) {
+            showPointer(x, y)
+            view = pointer ?: return
+        }
+        view.removeCallbacks(removePointer)
+        val p = view.layoutParams as? WindowManager.LayoutParams ?: return
+        p.x = x
+        p.y = y
+        runCatching { windows.updateViewLayout(view, p) }
+    }
+
     /** Shows the arrow with its tip at a screen position. It never takes touches or focus. */
     fun showPointer(x: Int, y: Int) {
         hidePointer()
@@ -498,6 +538,7 @@ class OverlayController(private val service: AccessibilityService) {
     /** The service is going away: remove every window. */
     fun destroy() {
         hideAll()
+        clearAnnotations()
         removePanel()
         removeOrb()
     }
