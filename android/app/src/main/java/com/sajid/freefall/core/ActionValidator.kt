@@ -45,6 +45,15 @@ object ActionValidator {
                 if (clean[axis] as Int !in 0..1000) return Result.Invalid("'$axis' must be between 0 and 1000.")
             }
         }
+        val coordinateNames = when (call.name) {
+            "move_pointer", "click_pointer" -> listOf("x", "y")
+            "drag_pointer" -> listOf("from_x", "from_y", "to_x", "to_y")
+            "draw_annotation" -> listOf("x1", "y1", "x2", "y2")
+            else -> emptyList()
+        }
+        for (name in coordinateNames) {
+            if ((clean[name] as? Int) !in 0..1000) return Result.Invalid("'$name' must be between 0 and 1000.")
+        }
         if (call.name == "set_volume") {
             val percent = clean["percent"] as? Int
             if (percent != null && percent !in 0..100) return Result.Invalid("'percent' must be between 0 and 100.")
