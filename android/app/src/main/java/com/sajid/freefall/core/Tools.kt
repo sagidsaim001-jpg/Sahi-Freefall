@@ -1,0 +1,56 @@
+package com.sajid.freefall.core
+
+data class Param(
+    val name: String,
+    val type: String,
+    val description: String,
+    val required: Boolean = false,
+    val options: List<String> = emptyList(),
+)
+
+data class ToolSpec(val name: String, val description: String, val params: List<Param> = emptyList())
+
+/** Single source of truth for the Gemini function declarations and the local validator. */
+object Tools {
+    val SCREENS = listOf("settings", "wifi", "bluetooth", "display", "apps", "recents", "notifications", "quick_settings")
+    val DIRECTIONS = listOf("up", "down", "left", "right")
+
+    private val elementId = Param("element_id", "STRING", "Element id such as e12 from the latest screen summary", true)
+    private val screenId = Param("screen_id", "INTEGER", "screen_id of the summary the element came from", true)
+
+    val all: List<ToolSpec> = listOf(
+        ToolSpec("launch_app", "Open an installed app by its visible name.", listOf(Param("app_name", "STRING", "App name, e.g. YouTube", true))),
+        ToolSpec("get_visible_screen_summary", "Read the current screen: app, screen_id and visible elements."),
+        ToolSpec("find_visible_element", "Search the current screen for elements matching a label or role.", listOf(Param("query", "STRING", "Text to look for", true))),
+        ToolSpec("tap_element", "Tap one element from the latest screen summary.", listOf(elementId, screenId)),
+        ToolSpec(
+            "tap_point",
+            "Last resort when no element matches: tap a point seen in the screen video. x and y run 0 to 1000 across the screen.",
+            listOf(Param("x", "INTEGER", "0..1000", true), Param("y", "INTEGER", "0..1000", true), screenId),
+        ),
+        ToolSpec("scroll_screen", "Scroll to see more content in a direction. down shows what is below.", listOf(Param("direction", "STRING", "Direction", true, DIRECTIONS))),
+        ToolSpec(
+            "type_text",
+            "Type ordinary text into a text field. Never passwords, PINs, OTPs or card numbers.",
+            listOf(
+                Param("text", "STRING", "Text to enter", true),
+                Param("element_id", "STRING", "Target field; omit to use the focused field"),
+                Param("screen_id", "INTEGER", "screen_id for element_id"),
+                Param("submit", "BOOLEAN", "Press the keyboard's enter/search key afterwards"),
+            ),
+        ),
+        ToolSpec("press_back", "Android Back."),
+        ToolSpec("press_home", "Go to the Android home screen."),
+        ToolSpec("open_accessible_screen", "Open a supported system screen.", listOf(Param("screen", "STRING", "Which screen", true, SCREENS))),
+        ToolSpec("capture_screen_frame", "Send a fresh frame of the shared screen (needs screen sharing)."),
+        ToolSpec("get_task_status", "Report queued and recent actions."),
+        ToolSpec("stop_current_task", "Cancel all pending actions."),
+        ToolSpec("pause_current_task", "Pause action execution."),
+        ToolSpec("resume_current_task", "Resume action execution."),
+    )
+
+    val byName: Map<String, ToolSpec> = all.associateBy { it.name }
+
+    /** Control tools skip the queue so they work while the queue is busy or paused. */
+    val control = setOf("get_task_status", "stop_current_task", "pause_current_task", "resume_current_task")
+}
