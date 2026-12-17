@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -74,8 +75,12 @@ fun RemoteFocus(tv: Boolean, content: @Composable () -> Unit) {
 @Composable
 fun TvButton(text: String, modifier: Modifier = Modifier, color: Color = Panel, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val pulse by rememberInfiniteTransition(label = "tvFocus")
-        .animateFloat(0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "tvPulse")
+    var pulse = 0f
+    if (focused) {
+        val animated by rememberInfiniteTransition(label = "tvFocus")
+            .animateFloat(0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "tvPulse")
+        pulse = animated
+    }
     Button(
         onClick,
         modifier.height(64.dp).widthIn(min = 180.dp).onFocusChanged { focused = it.isFocused }
@@ -96,7 +101,7 @@ fun TvHome(controller: AgentController, openSettings: () -> Unit) {
     LaunchedEffect(Unit) { runCatching { talkFocus.requestFocus() } }
 
     Column(
-        Modifier.fillMaxSize().background(Night).padding(horizontal = 48.dp, vertical = 27.dp)
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14204A), Night, Night))).padding(horizontal = 48.dp, vertical = 27.dp)
             .verticalScroll(rememberScrollState()).testTag("tv-home"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -122,6 +127,7 @@ fun TvHome(controller: AgentController, openSettings: () -> Unit) {
             TvButton("■ Stop", Modifier.weight(1f), Color(0xFFB02038)) { controller.stopByUser() }
             TvButton("⚙ TV Settings", Modifier.weight(1f)) { openSettings() }
         }
+        TvQuickControls(controller)
     }
 }
 

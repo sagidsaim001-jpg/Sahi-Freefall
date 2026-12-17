@@ -15,10 +15,13 @@ object Tools {
     val SCREENS = listOf(
         "settings", "wifi", "bluetooth", "display", "apps", "recents", "notifications", "quick_settings",
         "sound", "battery", "accessibility", "language", "date_time", "location", "network", "hotspot",
-        "storage", "installed_apps", "connected_devices", "internet_panel", "volume_panel", "do_not_disturb_access",
+        "storage", "installed_apps", "connected_devices", "internet_panel", "volume_panel", "do_not_disturb_access", "modify_settings_access",
     )
     val STREAMS = listOf("media", "ring", "notification", "alarm", "call")
     val VOLUME_ACTIONS = listOf("up", "down", "set", "mute", "unmute")
+    val MEDIA_ACTIONS = listOf("play_pause", "play", "pause", "next", "previous", "forward", "rewind")
+    val BRIGHTNESS_ACTIONS = listOf("up", "down", "set")
+    val EXTRAS = setOf("media_control", "set_torch", "set_brightness", "set_timer", "set_alarm")
     val DIRECTIONS = listOf("up", "down", "left", "right")
 
     private val elementId = Param("element_id", "STRING", "Element id such as e12 from the latest screen summary", true)
@@ -65,6 +68,23 @@ object Tools {
                 Param("element_id", "STRING", "Target field; omit to use the focused field"),
                 Param("screen_id", "INTEGER", "screen_id for element_id"),
             ),
+        ),
+        ToolSpec(
+            "media_control", "Control music or video that is playing on the device.",
+            listOf(Param("action", "STRING", "What to do", true, MEDIA_ACTIONS)),
+        ),
+        ToolSpec("set_torch", "Turn the flashlight on or off.", listOf(Param("state", "STRING", "on or off", true, listOf("on", "off")))),
+        ToolSpec(
+            "set_brightness", "Change screen brightness.",
+            listOf(
+                Param("action", "STRING", "up, down or set", true, BRIGHTNESS_ACTIONS),
+                Param("percent", "INTEGER", "1..100, required when action is set"),
+            ),
+        ),
+        ToolSpec("set_timer", "Start a countdown in the clock app.", listOf(Param("seconds", "INTEGER", "Length in seconds, 1..86400", true))),
+        ToolSpec(
+            "set_alarm", "Set an alarm in the clock app.",
+            listOf(Param("hour", "INTEGER", "0..23", true), Param("minute", "INTEGER", "0..59", true)),
         ),
         ToolSpec("take_screenshot", "Take a screenshot; Android saves it to the gallery."),
         ToolSpec(

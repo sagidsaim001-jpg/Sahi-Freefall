@@ -160,6 +160,16 @@ class SystemActionTest {
 }
 
 class VolumeRoutingTest {
+    @Test fun deviceControlPhrases() {
+        fun run(tool: String, key: String, value: Any) = LocalCommand.Run(tool, mapOf(key to value))
+        assertEquals(run("media_control", "action", "next"), CommandRouter.route("Agla gaana"))
+        assertEquals(run("media_control", "action", "pause"), CommandRouter.route("Music band karo"))
+        assertEquals(run("set_torch", "state", "on"), CommandRouter.route("Torch jalao"))
+        assertEquals(run("set_timer", "seconds", 300), CommandRouter.route("5 minute ka timer lagao"))
+        assertEquals(LocalCommand.Pause, CommandRouter.route("pause"))
+        assertNull(CommandRouter.route("5 minute"))
+    }
+
     @Test fun spokenConfirmAndCancel() {
         for (said in listOf("Confirm.", "confirm karo", "कन्फर्म")) assertEquals(said, VoiceAnswer.YES, ConfirmationParser.parse(said))
         for (said in listOf("Cancel.", "cancel karo")) assertEquals(said, VoiceAnswer.NO, ConfirmationParser.parse(said))

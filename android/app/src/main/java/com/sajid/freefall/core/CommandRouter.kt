@@ -67,6 +67,7 @@ object CommandRouter {
         if (text in pause) return LocalCommand.Pause
         if (text in resume) return LocalCommand.Resume
         commands.firstOrNull { it.first.matches(text) }?.let { return it.second }
+        DeviceCommandParser.parse(text)?.let { return it }
         VolumeCommandParser.parse(text)?.let { return it }
         settingsScreen(text)?.let { return LocalCommand.Run("open_accessible_screen", mapOf("screen" to it)) }
         for (pattern in openPatterns) {

@@ -50,6 +50,19 @@ object ActionValidator {
             if (percent != null && percent !in 0..100) return Result.Invalid("'percent' must be between 0 and 100.")
             if (clean["action"] == "set" && percent == null) return Result.Invalid("Missing argument 'percent'.")
         }
+        val ranges = when (call.name) {
+            "set_brightness" -> mapOf("percent" to 1..100)
+            "set_timer" -> mapOf("seconds" to 1..86_400)
+            "set_alarm" -> mapOf("hour" to 0..23, "minute" to 0..59)
+            else -> emptyMap()
+        }
+        for ((name, range) in ranges) {
+            val value = clean[name] as? Int ?: continue
+            if (value !in range) return Result.Invalid("'$name' must be between ${range.first} and ${range.last}.")
+        }
+        if (call.name == "set_brightness" && clean["action"] == "set" && clean["percent"] == null) {
+            return Result.Invalid("Missing argument 'percent'.")
+        }
         if (clean["element_id"] != null && clean["screen_id"] == null) return Result.Invalid("'screen_id' is required with element_id.")
         return Result.Valid(call.copy(args = clean))
     }

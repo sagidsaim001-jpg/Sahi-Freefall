@@ -81,7 +81,7 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            JarvisOrb(state.orb, { level.value }, controller.settings.ecoAnimations, Modifier.fillMaxWidth(0.82f).aspectRatio(1.1f))
+            JarvisOrb(state.orb, { level.value }, controller.settings.ecoAnimations, Modifier.fillMaxWidth(0.62f).aspectRatio(1.1f))
             Text(state.status, fontSize = 17.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
             if (state.transcript.isNotEmpty()) {
                 Text("“${state.transcript}”", color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -98,6 +98,7 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
                     TextButton({ openAccessibilitySettings(context) }) { Text("Enable Accessibility") }
                 }
             }
+            QuickControls(controller)
             if (state.timeline.isNotEmpty()) Timeline(state.timeline, expanded) { expanded = !expanded }
         }
 

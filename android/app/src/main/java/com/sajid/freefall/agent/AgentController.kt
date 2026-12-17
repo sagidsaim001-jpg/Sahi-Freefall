@@ -16,6 +16,7 @@ import com.sajid.freefall.ai.Instruction
 import com.sajid.freefall.ai.Network
 import com.sajid.freefall.audio.MicCapture
 import com.sajid.freefall.audio.PcmPlayer
+import com.sajid.freefall.control.DeviceExtras
 import com.sajid.freefall.control.VolumeController
 import com.sajid.freefall.core.*
 import kotlinx.coroutines.CompletableDeferred
@@ -136,7 +137,7 @@ class AgentController(private val context: Context) {
     /** Calls the server dropped while the person was answering by voice; reported as text instead. */
     private val detached = HashSet<String>()
 
-    private val executor = ActionExecutor(Device(), VolumeController(context), ConfirmationGate { askUser(it) })
+    private val executor = ActionExecutor(Device(), VolumeController(context), DeviceExtras(context), ConfirmationGate { askUser(it) })
     private val startedAt = HashMap<String, Long>()
     private val queue = ActionQueue(
         scope,
@@ -486,6 +487,13 @@ class AgentController(private val context: Context) {
         if (speechEndedAt > 0 && now - speechEndedAt < 60_000 && firstSeen.add(metric)) metrics.record(metric, now - speechEndedAt)
     }
 
+    /** A tap on an on-screen quick control. It works without a connection to Gemini. */
+    fun quickAction(tool: String, args: Map<String, Any?>) {
+        stopLatch = false
+        _state.update { it.copy(error = null) }
+        runLocal(LocalCommand.Run(tool, args))
+    }
+
     private fun runLocal(command: LocalCommand) {
         when (command) {
             LocalCommand.Stop -> stopTask("Stopped by the user.")
@@ -617,7 +625,7 @@ class AgentController(private val context: Context) {
 
     /** Volume works without screen control; everything else needs the Accessibility service. */
     private fun canRunLocally(command: LocalCommand.Run) =
-        command.tool == "set_volume" || AgentAccessibilityService.instance != null
+        command.tool in NO_SCREEN_CONTROL || AgentAccessibilityService.instance != null
 
     private fun recentlyRan(key: String) = recentLocal[key]?.let { SystemClock.uptimeMillis() - it.first < 5_000 } == true
 
@@ -918,6 +926,11 @@ class AgentController(private val context: Context) {
         "clear_text" -> "Clear text"
         "focus_next_field" -> "Next field"
         "take_screenshot" -> "Take a screenshot"
+        "media_control" -> "Media ${call.args["action"]}"
+        "set_torch" -> "Flashlight ${call.args["state"]}"
+        "set_brightness" -> "Brightness ${call.args["action"]}" + (call.args["percent"]?.let { " $it%" } ?: "")
+        "set_timer" -> "Timer ${call.args["seconds"]} s"
+        "set_alarm" -> "Alarm ${call.args["hour"]}:${call.args["minute"]}"
         "copy_text" -> "Copy text"
         "long_press_element" -> "Press and hold ${call.args["element_id"]}"
         else -> call.name
@@ -931,6 +944,7 @@ class AgentController(private val context: Context) {
 
     private companion object {
         const val LIVE_SESSION_MS = 5 * 60 * 1000L
+        val NO_SCREEN_CONTROL = setOf("set_volume", "media_control", "set_torch", "set_brightness")
         val READ_ONLY = setOf("get_visible_screen_summary", "find_visible_element", "capture_screen_frame", "get_volume")
     }
 }

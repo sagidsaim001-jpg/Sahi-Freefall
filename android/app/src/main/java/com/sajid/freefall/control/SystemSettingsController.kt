@@ -24,6 +24,7 @@ object SystemSettingsController {
         // Android has no public hotspot screen; its entry is under network settings.
         "network", "hotspot" -> listOf(Settings.ACTION_WIRELESS_SETTINGS)
         "storage" -> listOf(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+        "modify_settings_access" -> listOf(Settings.ACTION_MANAGE_WRITE_SETTINGS)
         "do_not_disturb_access" -> listOf(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
         "internet_panel" -> panel("android.settings.panel.action.INTERNET_CONNECTIVITY") + Settings.ACTION_WIFI_SETTINGS
         "volume_panel" -> panel("android.settings.panel.action.VOLUME") + Settings.ACTION_SOUND_SETTINGS

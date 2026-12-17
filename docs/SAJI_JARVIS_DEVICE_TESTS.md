@@ -28,3 +28,8 @@ add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessib
 | 19 | "Yeh text copy karo", then paste somewhere | The same text is pasted |
 | 20 | In a WhatsApp chat, "yeh message delete karo" | Long press, then a confirmation before deleting |
 | 21 | After the app closes by itself, open Settings history | An app_closed or app_crash line gives the reason |
+| 22 | Play a video, then tap or say next, previous, pause | The player responds |
+| 23 | "Torch jalao", "torch band karo" | Flashlight on and off |
+| 24 | "Brightness 40 percent" before and after allowing "Modify system settings" | Permission message first, then it changes |
+| 25 | "5 minute ka timer lagao", "subah 7 baje alarm lagao" | The clock app has the timer and alarm |
+| 26 | Use the Quick Controls on phone and TV | Each button acts; TV focus moves across rows |

@@ -54,5 +54,6 @@ object VolumeCommandParser {
 
 /** One identity per action, so a spoken command and Gemini's call for it are not both performed. */
 fun actionKey(name: String, args: Map<String, Any?>): String =
-    if (name != "set_volume") name + args
+    if (name == "set_timer") "$name ${(args["seconds"] as? Number)?.toInt()}"
+    else if (name != "set_volume") name + args
     else "$name ${args["action"]} ${args["stream"] ?: "media"} ${if (args["action"] == "set") (args["percent"] as? Number)?.toInt() else ""}"

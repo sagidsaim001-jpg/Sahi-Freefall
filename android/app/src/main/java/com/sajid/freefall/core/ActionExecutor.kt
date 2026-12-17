@@ -40,9 +40,15 @@ fun interface ConfirmationGate {
 }
 
 /** Validates, checks safety, performs and then verifies one tool call. */
+/** Media, torch, brightness and clock actions, which use ordinary Android APIs. */
+fun interface ExtraControl {
+    fun perform(call: ToolCall): ToolResult
+}
+
 class ActionExecutor(
     private val device: DeviceControl,
     private val volume: VolumeControl? = null,
+    private val extras: ExtraControl? = null,
     private val gate: ConfirmationGate,
 ) {
     private val history = object : LinkedHashMap<Int, Map<String, UiElement>>() {
@@ -62,6 +68,13 @@ class ActionExecutor(
             val control = volume ?: return ToolResult.fail("Volume control is not available.")
             return if (call.name == "get_volume") control.volumes()
             else control.setVolume(call.args["stream"] as? String ?: "media", call.args["action"] as String, call.args["percent"] as? Int)
+        }
+        if (call.name in Tools.EXTRAS) {
+            // Android silently drops activities started from the background without screen control.
+            if ((call.name == "set_timer" || call.name == "set_alarm") && !device.isReady()) {
+                return ToolResult.fail("Turn on Accessibility first so the clock app can be opened.")
+            }
+            return extras?.perform(call) ?: ToolResult.fail("That control is not available.")
         }
         if (!device.isReady()) return ToolResult.fail("Screen control is off. The user must enable SAJI JARVIS in Accessibility settings.")
         return when (call.name) {
