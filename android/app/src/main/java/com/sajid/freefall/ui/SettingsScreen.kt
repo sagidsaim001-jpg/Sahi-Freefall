@@ -1,5 +1,6 @@
 package com.sajid.freefall.ui
 
+import androidx.compose.material3.Button
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
@@ -71,6 +72,15 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
         }
 
         if (controller.tv) Section("SAJI JARVIS TV SETTINGS") { TvSettings(controller) }
+
+        if (!controller.tv) {
+            Section("Controls") {
+                var typed by remember { mutableStateOf("") }
+                OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), placeholder = { Text("Type a command, e.g. YouTube kholo") })
+                Button({ controller.submitText(typed); typed = "" }, enabled = typed.isNotBlank()) { Text("Send") }
+                QuickControls(controller)
+            }
+        }
 
         Section("Floating assistant") {
             Toggle("Show the floating Jarvis orb over other apps", s.floatingOrb, refresh) {

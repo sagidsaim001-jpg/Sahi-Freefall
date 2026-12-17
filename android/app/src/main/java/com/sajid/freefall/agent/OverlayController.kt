@@ -188,7 +188,10 @@ class OverlayController(private val service: AccessibilityService) {
     }
 
     private val fadeOrb = Runnable {
-        orb?.takeIf { it.phase == OrbPhase.IDLE }?.animate()?.alpha(IDLE_ALPHA)?.setDuration(600)?.start()
+        orb?.takeIf { it.phase == OrbPhase.IDLE }?.let {
+            it.still = true
+            it.animate().alpha(IDLE_ALPHA).setDuration(600).start()
+        }
     }
 
     /** Fully visible now; faded again after ten idle seconds. */
@@ -197,6 +200,7 @@ class OverlayController(private val service: AccessibilityService) {
         view.removeCallbacks(fadeOrb)
         view.animate().cancel()
         view.alpha = 1f
+        view.still = false
         view.postDelayed(fadeOrb, IDLE_AFTER_MS)
     }
 

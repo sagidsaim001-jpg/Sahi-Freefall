@@ -24,6 +24,14 @@ class OrbView(context: Context, private val level: () -> Float, private val eco:
     /** Draws the small liquid blob used by the compact phone indicator instead of the orb. */
     var blob = false
     private val outline = Path()
+    /** Set once the idle orb has faded: no more redraws until it wakes. */
+    var still = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
 
     var phase: OrbPhase = OrbPhase.IDLE
         set(value) {
@@ -68,7 +76,7 @@ class OrbView(context: Context, private val level: () -> Float, private val eco:
         val half = minOf(width, height) / 2f
         if (half <= 0f) return
         shaders(cx, cy, half)
-        val animate = !(eco() && phase == OrbPhase.IDLE)
+        val animate = !((still || eco()) && phase == OrbPhase.IDLE)
         val time = if (animate) SystemClock.uptimeMillis() else 0L
         val breath = sin((time % 2600) / 2600.0 * 2 * PI).toFloat()
         val volume = if (phase == OrbPhase.LISTENING) (level() * 7f).coerceIn(0f, 1f) else 0f

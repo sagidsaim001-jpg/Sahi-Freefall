@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -94,40 +94,39 @@ fun TvButton(text: String, modifier: Modifier = Modifier, color: Color = Panel, 
 @Composable
 fun TvHome(controller: AgentController, openSettings: () -> Unit) {
     val state by controller.state.collectAsState()
-    val level = controller.level.collectAsState()
     val context = LocalContext.current
-    val talkFocus = remember { FocusRequester() }
-    val askMic = rememberMicRequest { }
-    LaunchedEffect(Unit) { runCatching { talkFocus.requestFocus() } }
+    val startFocus = remember { FocusRequester() }
+    fun start() {
+        turnOn(context, controller)
+        if (controller.state.value.screenControl) {
+            controller.openInteraction()
+            // Step aside so requests act on the screen behind.
+            (context as? Activity)?.moveTaskToBack(true)
+        }
+    }
+    val askMic = rememberMicRequest { if (it) start() }
+    val askScreen = rememberScreenRequest { }
+    LaunchedEffect(Unit) { runCatching { startFocus.requestFocus() } }
 
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14204A), Night, Night))).padding(horizontal = 48.dp, vertical = 27.dp)
-            .verticalScroll(rememberScrollState()).testTag("tv-home"),
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14204A), Night, Night)))
+            .padding(horizontal = 48.dp, vertical = 27.dp).verticalScroll(rememberScrollState()).testTag("tv-home"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("SAJI JARVIS", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 6.sp)
-        JarvisOrb(state.orb, { level.value }, controller.settings.ecoAnimations, Modifier.size(170.dp))
-        Text(state.status, fontSize = 26.sp, textAlign = TextAlign.Center)
-        if (state.liveMode) Text("● LIVE VOICE · MAX 5 MIN · SAY “STOP” TO END", fontSize = 17.sp, color = Danger, textAlign = TextAlign.Center)
-        state.error?.let { Text(it, fontSize = 20.sp, color = Danger, textAlign = TextAlign.Center) }
-        if (state.reply.isNotEmpty()) Text(state.reply, fontSize = 20.sp, textAlign = TextAlign.Center, maxLines = 4)
-        if (!state.screenControl) Text("Accessibility is not connected. Open TV Settings to turn it on.", fontSize = 20.sp, color = Amber)
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxWidth().padding(8.dp)) {
-            TvButton("🎙 Talk to Jarvis", Modifier.weight(1f).focusRequester(talkFocus), Color(0xFF0882A0)) {
-                when {
-                    !hasMic(context) -> askMic()
-                    else -> {
-                        controller.openInteraction()
-                        // With the floating panel available, step aside so requests act on the screen behind.
-                        if (state.screenControl) (context as? Activity)?.moveTaskToBack(true)
-                    }
-                }
-            }
-            TvButton("■ Stop", Modifier.weight(1f), Color(0xFFB02038)) { controller.stopByUser() }
-            TvButton("⚙ TV Settings", Modifier.weight(1f)) { openSettings() }
+        TvButton("▶ Start", Modifier.width(420.dp).focusRequester(startFocus), Color(0xFF0882A0)) {
+            if (hasMic(context)) start() else askMic()
         }
-        TvQuickControls(controller)
+        TvButton("■ Off", Modifier.width(420.dp), Color(0xFFB02038)) { turnOff(controller) }
+        TvButton(if (state.screenOn) "Stop screen share" else "🖥 Screen share", Modifier.width(420.dp)) {
+            if (state.screenOn) controller.stopScreen() else askScreen()
+        }
+        Text(state.status, fontSize = 22.sp, textAlign = TextAlign.Center)
+        if (state.micOn) Text("● MIC LIVE", fontSize = 18.sp, color = Danger)
+        state.error?.let { Text(it, fontSize = 20.sp, color = Danger, textAlign = TextAlign.Center) }
+        if (!state.screenControl) Text("Press Start and turn on Accessibility. This is needed only once.", fontSize = 20.sp, color = Amber)
+        TvButton("⚙ TV Settings", Modifier.width(420.dp)) { openSettings() }
     }
 }
 
@@ -194,6 +193,7 @@ fun TvSettings(controller: AgentController) {
     }
 
     Setting("Remote shortcut", remote.enabled) { controller.remote.setEnabled(it) }
+    TvQuickControls(controller)
     Setting("Show floating orb", orb) {
         orb = it
         controller.settings.floatingOrb = it

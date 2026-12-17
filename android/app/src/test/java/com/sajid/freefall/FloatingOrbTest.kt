@@ -196,8 +196,8 @@ class TvLayoutTest {
         controller.settings.onboarded = true
         rule.setContent { JarvisRoot(controller) }
         rule.onNodeWithTag("tv-home").assertExists()
-        rule.onNodeWithText("🎙 Talk to Jarvis").assertIsFocused()
-        rule.onNodeWithText("🎙 Talk to Jarvis").performKeyInput { pressKey(Key.DirectionRight) }
-        rule.onNodeWithText("■ Stop").assertIsFocused()
+        rule.onNodeWithText("▶ Start").assertIsFocused()
+        rule.onNodeWithText("▶ Start").performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText("■ Off").assertIsFocused()
     }
 }
