@@ -531,6 +531,7 @@ class OverlayController(private val service: AccessibilityService) {
     /** Stops task controls. The idle orb stays. */
     fun hideAll() {
         hidePointer()
+        clearAnnotations()
         showStop(false)
         hideConfirmation()
     }
