@@ -225,6 +225,69 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
         return tap(x, y)
     }
 
+    override fun movePointer(x: Int, y: Int): Boolean {
+        if (!isReady()) return false
+        overlay?.moveCursor(x, y) ?: return false
+        return true
+    }
+
+    override fun drawAnnotation(x1: Int, y1: Int, x2: Int, y2: Int, color: String): Boolean {
+        if (!isReady()) return false
+        overlay?.addAnnotation(x1, y1, x2, y2, color) ?: return false
+        return true
+    }
+
+    override fun clearAnnotations(): Boolean {
+        overlay?.clearAnnotations() ?: return false
+        return true
+    }
+
+    override suspend fun longPressAt(x: Int, y: Int): Boolean {
+        val metrics = displayMetrics()
+        if (x !in 1 until metrics.widthPixels || y !in 1 until metrics.heightPixels) return false
+        overlay?.moveCursor(x, y)
+        return gesture(Path().apply { moveTo(x.toFloat(), y.toFloat()) }, 650)
+    }
+
+    override suspend fun drag(fromX: Int, fromY: Int, toX: Int, toY: Int): Boolean {
+        val metrics = displayMetrics()
+        if (fromX !in 1 until metrics.widthPixels || toX !in 1 until metrics.widthPixels ||
+            fromY !in 1 until metrics.heightPixels || toY !in 1 until metrics.heightPixels) return false
+        overlay?.moveCursor(fromX, fromY)
+        val path = Path().apply {
+            moveTo(fromX.toFloat(), fromY.toFloat())
+            lineTo(toX.toFloat(), toY.toFloat())
+        }
+        val ok = gesture(path, 500)
+        if (ok) overlay?.moveCursor(toX, toY) else overlay?.hidePointer()
+        return ok
+    }
+
+    @SuppressLint("NewApi")
+    override fun pressKey(key: String): Boolean {
+        if (!isReady()) return false
+        if (key == "back") return back()
+        if (key == "home") return home()
+        val root = rootInActiveWindow ?: return false
+        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (field.isPassword) return false
+        return when (key) {
+            "enter" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) else false
+            "select_all" -> {
+                val length = field.text?.length ?: 0
+                length > 0 && field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length)
+                })
+            }
+            "copy" -> field.performAction(AccessibilityNodeInfo.ACTION_COPY)
+            "cut" -> field.performAction(AccessibilityNodeInfo.ACTION_CUT)
+            "paste" -> field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            else -> false
+        }
+    }
+
     private suspend fun tap(x: Int, y: Int): Boolean {
         val metrics = displayMetrics()
         val px = x.coerceIn(1, metrics.widthPixels - 2).toFloat()
