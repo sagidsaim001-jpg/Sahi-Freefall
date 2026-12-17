@@ -24,6 +24,12 @@ interface DeviceControl {
     suspend fun screenshot(): Boolean = false
     fun copy(text: String): Boolean = false
     suspend fun longPress(element: UiElement): Boolean = false
+    suspend fun longPressAt(x: Int, y: Int): Boolean = false
+    suspend fun drag(fromX: Int, fromY: Int, toX: Int, toY: Int): Boolean = false
+    fun movePointer(x: Int, y: Int): Boolean = false
+    fun drawAnnotation(x1: Int, y1: Int, x2: Int, y2: Int, color: String): Boolean = false
+    fun clearAnnotations(): Boolean = false
+    fun pressKey(key: String): Boolean = false
 }
 
 /** Actions that use ordinary Android APIs and therefore work without the Accessibility service. */
@@ -94,9 +100,75 @@ class ActionExecutor(
                 else ToolResult.fail("Android did not take the screenshot. It needs Android 9 or newer.")
             "copy_text" -> copy(call)
             "long_press_element" -> longPress(call)
+            "move_pointer" -> movePointer(call)
+            "click_pointer" -> clickPointer(call)
+            "drag_pointer" -> dragPointer(call)
+            "draw_annotation" -> drawAnnotation(call)
+            "clear_annotations" -> if (device.clearAnnotations()) ToolResult.ok("Annotations cleared.") else ToolResult.fail("Could not clear annotations.")
+            "press_key" -> pressKey(call)
             "launch_app" -> launch(call.args["app_name"] as String)
             else -> ToolResult.fail("Tool '${call.name}' cannot be executed here.")
         }
+    }
+
+    private fun point(screen: ScreenSnapshot, x: Int, y: Int) =
+        (x * (screen.width - 1) / 1000) to (y * (screen.height - 1) / 1000)
+
+    private fun movePointer(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        val (x, y) = point(screen, call.args["x"] as Int, call.args["y"] as Int)
+        return if (device.movePointer(x, y)) ToolResult.ok("Pointer moved.") else ToolResult.fail("Pointer could not be displayed.")
+    }
+
+    private suspend fun clickPointer(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        val (x, y) = point(screen, call.args["x"] as Int, call.args["y"] as Int)
+        val button = call.args["button"] as String
+        val under = screen.elements.filter { it.contains(x, y) }.minByOrNull { (it.right-it.left).toLong() * (it.bottom-it.top) }
+        approve(SafetyPolicy.assessTap(screen, under), "Pointer action", screen.packageName,
+            under?.label?.ifBlank { null } ?: "Screen point $x, $y")?.let { return it }
+        return act("Pointer action completed.") {
+            when (button) {
+                "right" -> device.longPressAt(x, y)
+                "double" -> device.tapAt(x, y) && device.tapAt(x, y)
+                else -> device.tapAt(x, y)
+            }
+        }
+    }
+
+    private suspend fun dragPointer(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        val (fx, fy) = point(screen, call.args["from_x"] as Int, call.args["from_y"] as Int)
+        val (tx, ty) = point(screen, call.args["to_x"] as Int, call.args["to_y"] as Int)
+        val under = screen.elements.filter { it.contains(tx, ty) }.minByOrNull { (it.right-it.left).toLong() * (it.bottom-it.top) }
+        approve(SafetyPolicy.assessTap(screen, under), "Drag", screen.packageName,
+            "Drag to " + (under?.label?.ifBlank { null } ?: "screen point $tx, $ty"))?.let { return it }
+        return act("Drag gesture completed.") { device.drag(fx, fy, tx, ty) }
+    }
+
+    private fun drawAnnotation(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        val (x1, y1) = point(screen, call.args["x1"] as Int, call.args["y1"] as Int)
+        val (x2, y2) = point(screen, call.args["x2"] as Int, call.args["y2"] as Int)
+        val color = call.args["color"] as? String ?: "yellow"
+        return if (device.drawAnnotation(x1, y1, x2, y2, color)) ToolResult.ok("Screen annotation added.")
+        else ToolResult.fail("Could not draw the annotation.")
+    }
+
+    private suspend fun pressKey(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        val key = call.args["key"] as String
+        if (SafetyPolicy.isBlockedPackage(screen.packageName)) return ToolResult.fail("Blocked: this screen must be handled by you.")
+        if (key in setOf("copy", "cut", "paste") && SafetyPolicy.isFinancial(screen.packageName))
+            return ToolResult.fail("Blocked: keyboard clipboard actions are disabled in banking and payment apps.")
+        if (screen.elements.any { it.focused && it.password } && key !in setOf("back", "home"))
+            return ToolResult.fail("Blocked: keyboard actions are disabled while a password field is focused.")
+        if (key in setOf("copy", "cut", "paste", "enter")) {
+            approve(SafetyPolicy.Verdict.Confirm("Keyboard action '$key' can expose or change content."),
+                "Keyboard " + key, screen.packageName, "Focused screen input")?.let { return it }
+        }
+        if (key == "tab") return focusNext()
+        return act("Keyboard action '" + key + "' completed.") { device.pressKey(key) }
     }
 
     private fun unreadable() = ToolResult.fail("The current screen cannot be read.")
