@@ -86,6 +86,7 @@ data class UiState(
 class AgentController(private val context: Context) {
     val settings = Settings(context)
     val log = TaskLog(context)
+    val learning = WorkflowMemory(context)
     val metrics = LatencyTracker()
 
     private val main = Handler(Looper.getMainLooper())
@@ -657,7 +658,9 @@ class AgentController(private val context: Context) {
         player()
         setOrb(OrbState.THINKING)
         refresh("Understanding your request…")
-        if (session?.send(GeminiProtocol.text(text)) != true) pendingText = text
+        val memoryHint = if (settings.learningEnabled) learning.hints(text) else ""
+        val message = if (memoryHint.isEmpty()) text else "$text\\n\\n$memoryHint"
+        if (session?.send(GeminiProtocol.text(message)) != true) pendingText = message
     }
 
     private fun onMicLevel(level: Float) {
@@ -911,6 +914,9 @@ class AgentController(private val context: Context) {
         if (result.ok && call.name !in READ_ONLY) sinceSpeech(Metric.FIRST_ACTION)
         updateItem(call, if (result.ok) TimelineItem.Status.DONE else TimelineItem.Status.FAILED, result.message)
         if (call.name !in READ_ONLY) log.add(call.name, result.ok, if (result.ok) describe(call) else result.message)
+        if (settings.learningEnabled && result.ok && call.name !in READ_ONLY) {
+            learning.remember(_state.value.transcript, call.name)
+        }
         tracker?.activity(SystemClock.uptimeMillis())
         if (call.name !in READ_ONLY) lastActionError = if (result.ok || declined) null else result.message
         if (call.id.startsWith("local-")) {
@@ -1095,8 +1101,11 @@ class AgentController(private val context: Context) {
         }
     }
 
+    fun clearLearning() = learning.clear()
+
     fun clearHistory() {
         log.clear()
+        learning.clear()
         metrics.clear()
         utterance = ""
         reply = ""
