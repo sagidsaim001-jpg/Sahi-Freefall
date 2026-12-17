@@ -69,7 +69,7 @@ class OfflineModeTest {
         assertTrue(controller.state.value.reply.startsWith("Yeh nahi hua."))
     }
 
-    private fun wait(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+    private fun elapse(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
 
     private fun recogniser() = Shadow.extract<ShadowSpeechRecognizer>(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
 
@@ -81,14 +81,14 @@ class OfflineModeTest {
         controller.onConnectivity(false)
         controller.startVoice()
         controller.onVoiceServiceReady()
-        wait(1)
+        elapse(1)
         assertTrue(controller.state.value.micOn)
         val heard = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("तुम्हें किसने बनाया")) }
         recogniser().triggerOnResults(heard)
-        wait(1)
+        elapse(1)
         assertEquals(OfflineBrain.CREATOR, controller.state.value.reply)
         recogniser().triggerOnError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
-        wait(1)
+        elapse(1)
         assertFalse(controller.state.value.micOn)
         assertNotNull(controller.state.value.error)
     }
