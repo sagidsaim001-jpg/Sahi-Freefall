@@ -987,7 +987,22 @@ class AgentController(private val context: Context) {
         confirmingId = runningId
         _state.update { it.copy(confirmation = request, thinking = false, status = "Waiting for your confirmation…") }
         overlay()?.showConfirmation(request, ::answerConfirmation)
-        // Voice answers only when the person already has the microphone on.
+
+        // If the user started this task by typing or using a remote, briefly start
+        // the microphone for a spoken yes/no instead of requiring another remote press.
+        val startedForConfirmation = mic == null && !ear.running &&
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (startedForConfirmation) startVoice()
+        if (startedForConfirmation) {
+            val ready = withTimeoutOrNull(5_000) {
+                while (mic == null && !ear.running && _state.value.error == null) delay(100)
+                mic != null || ear.running
+            } ?: false
+            if (!ready) {
+                // Keep the on-screen Yes/No controls available if Android cannot start the mic.
+                _state.update { it.copy(status = "Mic unavailable. Use Yes or No on screen.") }
+            }
+        }
         val listener = if (mic != null || ear.running) scope.launch { listenForAnswer(answer) } else null
         val confirmed = try {
             withTimeoutOrNull(30_000) { answer.await() } ?: false
@@ -999,6 +1014,7 @@ class AgentController(private val context: Context) {
             confirmation = null
             overlay()?.hideConfirmation()
             _state.update { it.copy(confirmation = null) }
+            if (startedForConfirmation) stopVoice()
         }
         if (!confirmed) {
             declined = true
