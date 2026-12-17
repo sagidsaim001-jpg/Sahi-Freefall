@@ -132,6 +132,13 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             }
         }
 
+        Section("Learning brain") {
+            Toggle("Remember successful task patterns on this device", s.learningEnabled, refresh) { s.learningEnabled = it }
+            Hint("SAiM saves short, screened request labels and safe tool names only. It does not save typed text, screen contents, passwords or action arguments. Similar future requests can use these notes as hints, but SAiM must inspect the current screen and follow normal confirmations. This is local memory, not AI model training.")
+            Hint("Saved workflow patterns: ${controller.learning.count()}")
+            OutlinedButton({ controller.clearLearning(); refresh++; note = "Learning memory cleared." }) { Text("Clear learning memory") }
+        }
+
         Section("Agent") {
             Toggle("Instant local commands (scroll, back, open…)", s.instantCommands, refresh) { s.instantCommands = it }
             Toggle("Confirm every action", s.confirmEveryAction, refresh) { s.confirmEveryAction = it }
