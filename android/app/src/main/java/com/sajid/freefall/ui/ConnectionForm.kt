@@ -97,7 +97,7 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
         TextButton(onClick = {
             key = ExampleKey.VALUE
             model = GeminiProtocol.DEFAULT_MODEL
-            result = "Demo value filled in. It is deliberately invalid; tap Save and test to see the rejection. Your saved key is unchanged until you save."
+            result = "Example demo key filled in. It is deliberately invalid; tap Save and test to see the rejection. Your saved key is unchanged until you save."
         }) { Text("Add example") }
         if (result.isNotEmpty()) Text(result, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
         Text(
