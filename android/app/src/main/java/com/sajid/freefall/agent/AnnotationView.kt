@@ -46,11 +46,15 @@ class AnnotationView(context: Context) : View(context) {
             canvas.drawLine(mark.x1, mark.y1, mark.x2, mark.y2, paint)
             val angle = kotlin.math.atan2(mark.y2 - mark.y1, mark.x2 - mark.x1)
             val head = 14f * density
+            val leftCos = kotlin.math.cos(angle - 0.55).toFloat()
+            val leftSin = kotlin.math.sin(angle - 0.55).toFloat()
+            val rightCos = kotlin.math.cos(angle + 0.55).toFloat()
+            val rightSin = kotlin.math.sin(angle + 0.55).toFloat()
             val path = Path().apply {
                 moveTo(mark.x2, mark.y2)
-                lineTo(mark.x2 - head * kotlin.math.cos(angle - 0.55f), mark.y2 - head * kotlin.math.sin(angle - 0.55f))
+                lineTo(mark.x2 - head * leftCos, mark.y2 - head * leftSin)
                 moveTo(mark.x2, mark.y2)
-                lineTo(mark.x2 - head * kotlin.math.cos(angle + 0.55f), mark.y2 - head * kotlin.math.sin(angle + 0.55f))
+                lineTo(mark.x2 - head * rightCos, mark.y2 - head * rightSin)
             }
             canvas.drawPath(path, paint)
         }
