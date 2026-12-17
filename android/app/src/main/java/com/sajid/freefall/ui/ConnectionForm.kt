@@ -46,6 +46,10 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
     fun save(): Boolean {
         var stored = true
         if (key.isNotBlank()) {
+            if (!ExampleKey.mayStore(key, saved)) {
+                result = "The demo key will not replace your saved API key. Clear saved configuration first if you want to test it."
+                return false
+            }
             stored = runCatching { controller.settings.apiKey = key }.isSuccess
             if (stored) {
                 saved = true
