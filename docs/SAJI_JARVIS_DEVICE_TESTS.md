@@ -38,3 +38,5 @@ add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessib
 | 29 | On TV, press the assigned remote button | The mic opens; pressing again closes it |
 | 30 | Play music on the device, then open the mic | The music pauses, and resumes when the mic closes |
 | 31 | Give a command | Jarvis says what it did |
+| 32 | With a video playing, open the mic and give a command | The video pauses, the command is heard, and the video resumes when the mic closes |
+| 33 | Say "video suno", later "video mat suno" | The video plays and is heard without any action being taken, then pauses again |

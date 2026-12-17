@@ -160,6 +160,14 @@ class SystemActionTest {
 }
 
 class VolumeRoutingTest {
+    @Test fun videoIsHeardOnlyWhenAsked() {
+        for (said in listOf("Video suno", "Tum suno video ki awaaz", "Listen to the video")) {
+            assertTrue(said, VideoListening.starts(CommandRouter.normalize(said)))
+        }
+        assertFalse(VideoListening.starts(CommandRouter.normalize("video chalao")))
+        assertTrue(VideoListening.ends(CommandRouter.normalize("and then he said video mat suno")))
+    }
+
     @Test fun theMicrophoneClosesAfter45SecondsWithoutACommand() {
         val idle = MicIdle(0)
         assertFalse(idle.expired(44_999))
