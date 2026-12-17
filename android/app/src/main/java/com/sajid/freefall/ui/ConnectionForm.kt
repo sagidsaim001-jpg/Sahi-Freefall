@@ -4,15 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +44,13 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
     var menu by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
+    var showCommands by remember { mutableStateOf(false) }
+    var copiedCommand by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+
+    // Keep this list data-only: these are copyable voice-command examples, not auto-executed actions.
+    val commandExamples = listOf("Open wifi", "Open Bluetooth", "YouTube", "Volume", "Volume up", "Volume down")
 
     /** Only an explicit Save/Save and test action writes a non-empty field to encrypted storage. */
     fun save(): Boolean {
@@ -94,11 +104,45 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
                 }
             }
         }
-        TextButton(onClick = {
-            key = ExampleKey.VALUE
-            model = GeminiProtocol.DEFAULT_MODEL
-            result = "Example demo key filled in. It is deliberately invalid; tap Save and test to see the rejection. Your saved key is unchanged until you save."
-        }) { Text("Add example") }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            TextButton(onClick = {
+                key = ExampleKey.VALUE
+                model = GeminiProtocol.DEFAULT_MODEL
+                result = "Example demo key filled in. It is deliberately invalid; tap Save and test to see the rejection. Your saved key is unchanged until you save."
+            }) { Text("Add example") }
+            TextButton(onClick = { showCommands = true }) { Text("▤ Commands") }
+        }
+        if (showCommands) {
+            AlertDialog(
+                onDismissRequest = { showCommands = false },
+                title = { Text("Voice command examples") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        commandExamples.forEach { command ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium,
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(command, modifier = Modifier.weight(1f).then(Modifier), style = MaterialTheme.typography.bodyMedium)
+                                    TextButton(onClick = {
+                                        clipboard.setText(AnnotatedString(command))
+                                        copiedCommand = command
+                                        result = "Copied: $command"
+                                    }) { Text("📋 Copy") }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showCommands = false }) { Text("Done") }
+                },
+            )
+        }
         if (result.isNotEmpty()) Text(result, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
         Text(
             "The key is encrypted with Android Keystore. A key kept on a phone can still be extracted by a determined " +
