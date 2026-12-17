@@ -1,8 +1,14 @@
 package com.sajid.freefall.ui
 
 import androidx.compose.material3.Button
+import android.app.StatusBarManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
+import android.widget.Toast
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +45,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sajid.freefall.agent.AgentController
+import com.sajid.freefall.MainActivity
+import com.sajid.freefall.R
+import com.sajid.freefall.StartVoiceTileService
+import com.sajid.freefall.StartVoiceWidgetProvider
 import com.sajid.freefall.core.Metric
 import java.text.DateFormat
 import java.util.Date
@@ -80,6 +90,16 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
                 Button({ controller.submitText(typed); typed = "" }, enabled = typed.isNotBlank()) { Text("Send") }
                 QuickControls(controller)
             }
+        }
+
+        Section("Quick access") {
+            OutlinedButton(onClick = { requestSaimQuickTile(context) }) {
+                Text("Add SAiM to Quick Settings")
+            }
+            OutlinedButton(onClick = { pinSaimWidget(context) }) {
+                Text("Add SAiM Home Screen widget")
+            }
+            Hint("Quick Settings tile and widget start the SAiM voice session. Screen sharing still requires its separate Android consent.")
         }
 
         Section("Floating assistant") {
@@ -196,5 +216,44 @@ private fun Toggle(label: String, initial: Boolean, refresh: Int, onChange: (Boo
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), fontSize = 14.sp)
         Switch(checked, { checked = it; onChange(it) })
+    }
+}
+
+@Suppress("NewApi")
+private fun requestSaimQuickTile(context: android.content.Context) {
+    if (Build.VERSION.SDK_INT < 33) {
+        Toast.makeText(context, "Quick Settings tile needs Android 13 or newer.", Toast.LENGTH_LONG).show()
+        return
+    }
+    val manager = context.getSystemService(StatusBarManager::class.java)
+    if (manager == null) {
+        Toast.makeText(context, "Quick Settings tile is unavailable on this device.", Toast.LENGTH_LONG).show()
+        return
+    }
+    manager.requestAddTileService(
+        ComponentName(context, StartVoiceTileService::class.java),
+        "SAiM",
+        Icon.createWithResource(context, R.drawable.ic_notification),
+        context.mainExecutor,
+    ) { result ->
+        val message = when (result) {
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "SAiM tile added."
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "SAiM tile is already added."
+            else -> "SAiM tile was not added. You can add it from Quick Settings edit."
+        }
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+}
+
+@Suppress("NewApi")
+private fun pinSaimWidget(context: android.content.Context) {
+    if (Build.VERSION.SDK_INT < 26) {
+        Toast.makeText(context, "Home Screen widget pinning is unavailable.", Toast.LENGTH_LONG).show()
+        return
+    }
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, StartVoiceWidgetProvider::class.java)
+    if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(provider, null, null)) {
+        Toast.makeText(context, "Open your launcher's Widgets list and add SAiM.", Toast.LENGTH_LONG).show()
     }
 }
