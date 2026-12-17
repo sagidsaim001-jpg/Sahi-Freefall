@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -43,6 +44,7 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
     var menu by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
+    var showApiKey by remember { mutableStateOf(false) }
     var showCommands by remember { mutableStateOf(false) }
     var copiedCommand by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
@@ -73,9 +75,17 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
-            key, { key = it }, Modifier.fillMaxWidth(), singleLine = true,
+            value = if (showApiKey && key.isBlank() && saved) controller.settings.apiKey else key,
+            onValueChange = { key = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
             label = { Text(if (saved) "Gemini API key (saved; type to replace)" else "Gemini API key") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { showApiKey = !showApiKey }) {
+                    Text(if (showApiKey) "Hide" else "Show")
+                }
+            },
         )
         OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Live model ID") })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
