@@ -1,9 +1,14 @@
 package com.sajid.freefall
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
@@ -13,6 +18,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings as AndroidSettings
 import android.util.DisplayMetrics
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -43,8 +49,46 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        overlay?.destroy()
         overlay = OverlayController(this)
+        if (!screenReceiverOn) {
+            registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            screenReceiverOn = true
+        }
+        updateKeyFiltering()
         JarvisApp.controller(this).onAccessibilityChanged()
+    }
+
+    private var screenReceiverOn = false
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            JarvisApp.controller(this@AgentAccessibilityService).onScreenOff()
+        }
+    }
+
+    /** Asks Android for remote key events only on a TV, and only while a button is set up or being set up. */
+    fun updateKeyFiltering() {
+        val info = serviceInfo ?: return
+        val controller = JarvisApp.controller(this)
+        val wanted = controller.tv && controller.remote.needsFiltering
+        val flags = if (wanted) info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        else info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+        if (flags != info.flags) {
+            info.flags = flags
+            serviceInfo = info
+        }
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = JarvisApp.controller(this).onRemoteKey(event)
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        overlay?.onDisplayChanged()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        disconnect()
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -57,11 +101,23 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     }
 
     override fun onDestroy() {
-        overlay?.hideAll()
-        overlay = null
-        if (instance === this) instance = null
-        JarvisApp.controller(this).onAccessibilityChanged()
+        disconnect()
         super.onDestroy()
+    }
+
+    /** Turned off by the user or by Android: stop any orb request and remove every window. */
+    private fun disconnect() {
+        if (screenReceiverOn) {
+            unregisterReceiver(screenOff)
+            screenReceiverOn = false
+        }
+        if (instance !== this) return
+        val controller = JarvisApp.controller(this)
+        controller.stopByUser()
+        overlay?.destroy()
+        overlay = null
+        instance = null
+        controller.onAccessibilityChanged()
     }
 
     override fun isReady() = instance === this
@@ -195,7 +251,8 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     private suspend fun gesture(path: Path, duration: Long): Boolean {
         // Our own floating controls must not receive the agent's gestures.
         overlay?.setPassThrough(true)
-        delay(16)
+        // Give the window manager a moment to stop routing touches to our windows.
+        delay(60)
         return try {
             val description = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration)).build()
             withTimeoutOrNull(3_000) {

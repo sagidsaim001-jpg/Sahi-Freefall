@@ -22,6 +22,11 @@ object SafetyPolicy {
             "भेजें|भेजो|हटाएं|हटाएँ|بھیجیں|بھیجو|حذف|إرسال)(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
     )
+    /** Jarvis never presses these: paying and buying stay with the person, with or without a yes. */
+    private val paymentWords = Regex(
+        "(?<![\\p{L}\\p{N}])(pay|pay now|buy|buy now|purchase|checkout|place order|transfer|withdraw|send money)(?![\\p{L}\\p{N}])",
+        RegexOption.IGNORE_CASE,
+    )
     private val affirmative = Regex("^(ok|okay|yes|continue|proceed|done|agree|accept|haan|ji)$", RegexOption.IGNORE_CASE)
     private val security = Regex("unknown (apps|sources)|play protect|screen lock|password|fingerprint|device admin|accessibility|developer options|factory", RegexOption.IGNORE_CASE)
 
@@ -34,6 +39,7 @@ object SafetyPolicy {
         val pkg = screen.packageName
         if (isBlockedPackage(pkg)) return Verdict.Block("Permission, installer and Jarvis screens must be handled by you.")
         if (target?.password == true) return Verdict.Block("Password fields must be handled by you.")
+        if (paymentWords.containsMatchIn(target?.label.orEmpty())) return Verdict.Block("Payments and purchases must be made by you.")
         if (isFinancial(pkg)) return Verdict.Confirm("This is a banking or payment app.")
         val label = target?.label.orEmpty().trim()
         if (label.isEmpty()) {

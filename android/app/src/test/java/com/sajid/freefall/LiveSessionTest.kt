@@ -72,3 +72,30 @@ class LiveSessionTest {
         assertEquals(ConnectionState.Disconnected, s.state)
     }
 }
+
+class LiveSessionReuseTest {
+    @Test fun startingAnActiveSessionDoesNotOpenASecondSocket() = runBlocking {
+        var opened = 0
+        val job = kotlinx.coroutines.Job()
+        val session = LiveSession(
+            kotlinx.coroutines.CoroutineScope(coroutineContext + job),
+            open = {
+                opened++
+                object : LiveTransport {
+                    override fun send(text: String) = true
+                    override fun close() {}
+                }
+            },
+            setupMessage = { "setup" },
+            parse = { emptyList() },
+            onState = {},
+            onEvent = {},
+            clock = { 0L },
+        )
+        session.start()
+        session.start()
+        assertEquals(1, opened)
+        session.stop()
+        job.cancel()
+    }
+}

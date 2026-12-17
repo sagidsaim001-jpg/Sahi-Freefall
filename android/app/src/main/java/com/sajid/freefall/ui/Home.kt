@@ -90,7 +90,11 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
             if (state.reply.isNotEmpty()) Card { Text(state.reply, fontSize = 15.sp) }
             if (!state.screenControl) {
                 Card(Amber.copy(alpha = 0.12f)) {
-                    Text("Screen control is off. Jarvis can talk, but cannot act on the phone.", fontSize = 13.sp)
+                    Text(
+                        if (controller.settings.accessibilityWasConnected) "Accessibility was disconnected, so the floating orb is hidden. Turn SAJI JARVIS on again to reconnect."
+                        else "Screen control is off. Jarvis can talk, but cannot act on the phone.",
+                        fontSize = 13.sp,
+                    )
                     TextButton({ openAccessibilitySettings(context) }) { Text("Enable Accessibility") }
                 }
             }

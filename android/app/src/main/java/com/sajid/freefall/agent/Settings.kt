@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import com.sajid.freefall.EncryptedSecretStore
 import com.sajid.freefall.ai.GeminiProtocol
+import com.sajid.freefall.core.RemoteKey
 
 /** Non-secret preferences. The API key goes through [EncryptedSecretStore] only. */
 class Settings(private val context: Context) {
@@ -56,6 +57,31 @@ class Settings(private val context: Context) {
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", false)
         set(v) = put("onboarded", v)
+
+    var floatingOrb: Boolean
+        get() = prefs.getBoolean("floating_orb", true)
+        set(v) = put("floating_orb", v)
+    var accessibilityWasConnected: Boolean
+        get() = prefs.getBoolean("accessibility_was_connected", false)
+        set(v) = put("accessibility_was_connected", v)
+
+    /** Orb position as a fraction of the free screen space, so it survives rotation. */
+    var orbPosition: Pair<Float, Float>
+        get() = prefs.getFloat("orb_x", 0.5f) to prefs.getFloat("orb_y", 0f)
+        set(v) = prefs.edit().putFloat("orb_x", v.first).putFloat("orb_y", v.second).apply()
+
+    var remoteEnabled: Boolean
+        get() = prefs.getBoolean("remote_enabled", true)
+        set(v) = put("remote_enabled", v)
+    var remoteKey: RemoteKey?
+        get() = if (!prefs.contains("remote_code")) null
+        else RemoteKey(prefs.getInt("remote_code", 0), prefs.getInt("remote_scan", 0))
+        set(v) {
+            val edit = prefs.edit()
+            if (v == null) edit.remove("remote_code").remove("remote_scan")
+            else edit.putInt("remote_code", v.keyCode).putInt("remote_scan", v.scanCode)
+            edit.apply()
+        }
 
     fun clearAll() {
         prefs.edit().clear().apply()

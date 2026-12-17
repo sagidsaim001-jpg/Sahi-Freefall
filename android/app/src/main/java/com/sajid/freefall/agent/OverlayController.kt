@@ -1,30 +1,52 @@
 package com.sajid.freefall.agent
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.sajid.freefall.JarvisApp
+import com.sajid.freefall.MainActivity
 import com.sajid.freefall.core.ConfirmRequest
+import com.sajid.freefall.core.OrbPhase
+import kotlin.math.abs
 
-/** Floating STOP button and confirmation card shown over other apps by the accessibility service. */
+/**
+ * Everything drawn over other apps by the accessibility service: the floating orb, the compact
+ * panel, the STOP button and the confirmation card. Windows take touches only inside their own
+ * bounds. On a TV a window takes D-pad focus only while it waits for the person.
+ */
 class OverlayController(private val service: AccessibilityService) {
     private val windows = service.getSystemService(AccessibilityService.WINDOW_SERVICE) as WindowManager
+    private val tv = isTv(service)
     private var stop: View? = null
     private var card: View? = null
+    private var orb: OrbView? = null
+    private var orbParams: WindowManager.LayoutParams? = null
+    private var panel: Panel? = null
+    private var passThrough = false
+
+    val isOrbShowing get() = orb != null
+    val isPanelShowing get() = panel != null
+    val isConfirmationShowing get() = card != null
 
     private fun dp(v: Int) = (v * service.resources.displayMetrics.density).toInt()
 
-    private fun params(width: Int, gravity: Int) = WindowManager.LayoutParams(
+    private fun params(width: Int, gravity: Int, focusable: Boolean = false) = WindowManager.LayoutParams(
         width, WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        if (focusable) WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         PixelFormat.TRANSLUCENT,
     ).apply { this.gravity = gravity }
 
@@ -39,48 +61,273 @@ class OverlayController(private val service: AccessibilityService) {
         setTextColor(Color.WHITE)
         isAllCaps = false
         background = background(color, Color.TRANSPARENT)
+        if (tv) {
+            textSize = 18f
+            // A thick white border and slight growth make remote focus obvious.
+            setOnFocusChangeListener { view, focused ->
+                view.background = background(color, Color.TRANSPARENT).apply { setStroke(dp(if (focused) 3 else 1), if (focused) Color.WHITE else Color.TRANSPARENT) }
+                view.scaleX = if (focused) 1.06f else 1f
+                view.scaleY = view.scaleX
+            }
+        }
         setOnClickListener { click() }
     }
 
+    private fun label(size: Float, color: Int) = TextView(service).apply {
+        textSize = if (tv) size * 1.4f else size
+        setTextColor(color)
+        setPadding(0, dp(2), 0, dp(2))
+    }
+
+    private fun remove(view: View?) {
+        if (view != null) runCatching { windows.removeView(view) }
+    }
+
+    // ---- floating orb and panel ----
+
+    fun render(state: UiState, showOrb: Boolean) {
+        if (state.interaction) {
+            removeOrb()
+            val p = panel ?: addPanel() ?: return
+            p.update(state)
+        } else {
+            removePanel()
+            if (showOrb) addOrb() else removeOrb()
+            orb?.phase = if (state.confirmation != null) OrbPhase.WAITING
+            else if (state.busy) OrbPhase.EXECUTING
+            else if (state.micOn) OrbPhase.LISTENING
+            else OrbPhase.IDLE
+        }
+        stop?.visibility = if (passThrough || panel != null) View.GONE else View.VISIBLE
+    }
+
+    private fun newOrb() = OrbView(
+        service,
+        level = { JarvisApp.controller(service).level.value },
+        eco = { JarvisApp.controller(service).settings.ecoAnimations },
+    )
+
+    private val orbSize get() = dp(if (tv) 72 else 56)
+
+    /** Created once and kept; position changes only update the existing window. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addOrb() {
+        if (orb != null) return
+        val view = newOrb()
+        view.contentDescription = "Open Jarvis"
+        view.setOnClickListener { JarvisApp.controller(service).openInteraction() }
+        val p = params(orbSize, Gravity.TOP or Gravity.START)
+        p.height = orbSize
+        position(p)
+        val slop = ViewConfiguration.get(service).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var dragging = false
+        view.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (dragging || abs(dx) > slop || abs(dy) > slop) {
+                        dragging = true
+                        p.x = (startX + dx.toInt()).coerceIn(0, freeWidth())
+                        p.y = (startY + dy.toInt()).coerceIn(0, freeHeight())
+                        runCatching { windows.updateViewLayout(v, p) }
+                    }
+                }
+                MotionEvent.ACTION_UP -> if (dragging) {
+                    JarvisApp.controller(service).settings.orbPosition = p.x.toFloat() / freeWidth() to p.y.toFloat() / freeHeight()
+                } else {
+                    v.performClick()
+                }
+            }
+            true
+        }
+        if (runCatching { windows.addView(view, p) }.isSuccess) {
+            orb = view
+            orbParams = p
+            if (passThrough) view.visibility = View.INVISIBLE
+        }
+    }
+
+    private fun freeWidth() = maxOf(1, service.resources.displayMetrics.widthPixels - orbSize)
+    private fun freeHeight() = maxOf(1, service.resources.displayMetrics.heightPixels - orbSize - dp(48))
+
+    private fun position(p: WindowManager.LayoutParams) {
+        val (x, y) = JarvisApp.controller(service).settings.orbPosition
+        p.x = (x.coerceIn(0f, 1f) * freeWidth()).toInt()
+        p.y = (y.coerceIn(0f, 1f) * freeHeight()).toInt()
+    }
+
+    private fun removeOrb() {
+        remove(orb)
+        orb = null
+        orbParams = null
+    }
+
+    /** Rotation or a display change: keep both windows on screen. */
+    fun onDisplayChanged() {
+        val p = orbParams
+        val view = orb
+        if (p != null && view != null) {
+            position(p)
+            runCatching { windows.updateViewLayout(view, p) }
+        }
+        panel?.let { current ->
+            current.params.width = panelWidth()
+            runCatching { windows.updateViewLayout(current.root, current.params) }
+        }
+    }
+
+    private fun panelWidth() = minOf(dp(if (tv) 560 else 440), service.resources.displayMetrics.widthPixels - dp(20))
+
+    private inner class Panel(
+        val root: LinearLayout,
+        val params: WindowManager.LayoutParams,
+        private val icon: OrbView,
+        private val title: TextView,
+        private val detail: TextView,
+        private val mic: TextView,
+        private val stopButton: Button,
+        private val openButton: Button,
+    ) {
+        fun update(state: UiState) {
+            val phase = state.phase
+            icon.phase = phase
+            title.text = phase.label
+            detail.text = state.error
+                ?: state.transcript.takeIf { it.isNotEmpty() && phase != OrbPhase.COMPLETED && state.reply.isEmpty() }?.let { "“$it”" }
+                ?: state.reply.takeIf { it.isNotEmpty() }
+                ?: state.status
+            mic.text = if (state.micOn) "● Mic on" else "○ Mic off"
+            mic.setTextColor(if (state.micOn) Color.rgb(244, 63, 94) else Color.rgb(138, 155, 190))
+            openButton.visibility = if (phase == OrbPhase.ERROR) View.VISIBLE else View.GONE
+            setFocusable(tv && !state.busy && state.confirmation == null && !state.completed)
+        }
+
+        fun setFocusable(focusable: Boolean): Boolean {
+            val flag = if (focusable) WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            if (params.flags == flag) return false
+            params.flags = flag
+            runCatching { windows.updateViewLayout(root, params) }
+            if (focusable) stopButton.requestFocus()
+            return true
+        }
+    }
+
+    private fun addPanel(): Panel? {
+        val controller = JarvisApp.controller(service)
+        val root = object : LinearLayout(service) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_UP) controller.stopByUser()
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = background(Color.argb(242, 12, 18, 34), Color.rgb(34, 211, 238))
+        }
+        val icon = newOrb()
+        root.addView(icon, LinearLayout.LayoutParams(orbSize, orbSize))
+        val column = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, dp(8), 0)
+        }
+        val title = label(16f, Color.WHITE)
+        val detail = label(13f, Color.rgb(196, 210, 240)).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.START
+        }
+        val mic = label(11f, Color.rgb(138, 155, 190))
+        column.addView(title)
+        column.addView(detail)
+        column.addView(mic)
+        root.addView(column, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val buttons = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
+        val stopButton = button("■ Stop", Color.rgb(176, 32, 56)) { controller.stopByUser() }
+        val openButton = button("Open app", Color.rgb(55, 65, 90)) {
+            controller.stopByUser()
+            runCatching { service.startActivity(Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        openButton.visibility = View.GONE
+        buttons.addView(stopButton, LinearLayout.LayoutParams(dp(if (tv) 150 else 92), dp(48)))
+        buttons.addView(openButton, LinearLayout.LayoutParams(dp(if (tv) 150 else 92), dp(48)).apply { topMargin = dp(6) })
+        root.addView(buttons)
+
+        val p = params(panelWidth(), if (tv) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        p.x = if (tv) dp(32) else 0
+        p.y = dp(if (tv) 32 else 8)
+        if (!runCatching { windows.addView(root, p) }.isSuccess) return null
+        if (passThrough) root.visibility = View.INVISIBLE
+        root.alpha = 0f
+        root.scaleX = 0.92f
+        root.scaleY = 0.92f
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
+        return Panel(root, p, icon, title, detail, mic, stopButton, openButton).also { panel = it }
+    }
+
+    private fun removePanel() {
+        remove(panel?.root)
+        panel = null
+    }
+
+    /** Gives D-pad focus back to the app underneath. True when the panel actually held it. */
+    fun releaseFocus(): Boolean = panel?.setFocusable(false) ?: false
+
+    // ---- stop button and confirmation ----
+
     fun showStop(show: Boolean) {
         if (!show) {
-            stop?.let { runCatching { windows.removeView(it) } }
+            remove(stop)
             stop = null
             return
         }
         if (stop != null) return
-        val view = button("■ STOP JARVIS", Color.rgb(176, 32, 56)) { JarvisApp.controller(service).stopTask("Stopped by the user.") }
-        view.textSize = 12f
+        val view = button("■ STOP JARVIS", Color.rgb(176, 32, 56)) { JarvisApp.controller(service).stopByUser() }
+        view.textSize = if (tv) 18f else 12f
         view.setPadding(dp(12), 0, dp(12), 0)
         val p = params(WindowManager.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL)
+        if (panel != null) view.visibility = View.GONE
         if (runCatching { windows.addView(view, p) }.isSuccess) stop = view
     }
 
     fun showConfirmation(request: ConfirmRequest, onAnswer: (Boolean) -> Unit) {
         hideConfirmation()
+        releaseFocus()
         val view = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
             background = background(Color.rgb(12, 18, 34), Color.rgb(34, 211, 238))
         }
-        fun line(text: String, size: Float, color: Int) = view.addView(TextView(service).apply {
-            this.text = text
-            textSize = size
-            setTextColor(color)
-            setPadding(0, dp(3), 0, dp(3))
-        })
+        fun line(text: String, size: Float, color: Int) = view.addView(label(size, color).apply { this.text = text })
         line("Confirm: ${request.action}", 17f, Color.WHITE)
         line("App: ${appName(request.appPackage)}", 13f, Color.rgb(148, 197, 255))
         line(request.details.take(400), 14f, Color.WHITE)
         line(request.reason, 12f, Color.rgb(251, 191, 36))
         val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
-        val weight = LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), dp(8), dp(4), 0) }
-        row.addView(button("Cancel", Color.rgb(55, 65, 90)) { onAnswer(false) }, weight)
-        row.addView(button("Confirm", Color.rgb(8, 130, 160)) { onAnswer(true) }, LinearLayout.LayoutParams(weight))
+        val weight = LinearLayout.LayoutParams(0, dp(if (tv) 60 else 48), 1f).apply { setMargins(dp(4), dp(8), dp(4), 0) }
+        val no = button("No · Nahi", Color.rgb(55, 65, 90)) { onAnswer(false) }
+        row.addView(no, weight)
+        row.addView(button("Yes · Haan", Color.rgb(8, 130, 160)) { onAnswer(true) }, LinearLayout.LayoutParams(weight))
         view.addView(row)
         // Ignore taps that arrive while another window covers the card.
         view.filterTouchesWhenObscured = true
-        if (runCatching { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, Gravity.BOTTOM)) }.isSuccess) card = view
+        val width = if (tv) dp(640) else WindowManager.LayoutParams.MATCH_PARENT
+        val p = params(width, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, focusable = tv)
+        if (runCatching { windows.addView(view, p) }.isSuccess) {
+            card = view
+            // The safe choice holds remote focus first.
+            if (tv) no.requestFocus()
+        }
     }
 
     fun appName(pkg: String): String = runCatching {
@@ -89,16 +336,29 @@ class OverlayController(private val service: AccessibilityService) {
     }.getOrDefault(pkg)
 
     fun hideConfirmation() {
-        card?.let { runCatching { windows.removeView(it) } }
+        remove(card)
         card = null
     }
 
+    /** Takes our own windows out of the way while the agent performs a gesture. */
     fun setPassThrough(enabled: Boolean) {
-        stop?.visibility = if (enabled) View.GONE else View.VISIBLE
+        passThrough = enabled
+        stop?.visibility = if (enabled || panel != null) View.GONE else View.VISIBLE
+        val own = if (enabled) View.INVISIBLE else View.VISIBLE
+        orb?.visibility = own
+        panel?.root?.visibility = own
     }
 
+    /** Stops task controls. The idle orb stays. */
     fun hideAll() {
         showStop(false)
         hideConfirmation()
+    }
+
+    /** The service is going away: remove every window. */
+    fun destroy() {
+        hideAll()
+        removePanel()
+        removeOrb()
     }
 }

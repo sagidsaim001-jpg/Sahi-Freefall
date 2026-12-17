@@ -1,10 +1,13 @@
 package com.sajid.freefall.agent
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import com.sajid.freefall.AgentAccessibilityService
 import com.sajid.freefall.ScreenCaptureService
 import com.sajid.freefall.VoiceSessionService
@@ -47,7 +50,20 @@ data class UiState(
     val confirmation: ConfirmRequest? = null,
     val tokens: Int = 0,
     val busy: Boolean = false,
-)
+    /** A one-shot request opened from the floating orb or the TV remote. */
+    val interaction: Boolean = false,
+    val thinking: Boolean = false,
+    val completed: Boolean = false,
+) {
+    val phase: OrbPhase get() = OrbPhase.of(
+        confirming = confirmation != null,
+        error = error != null,
+        completed = completed,
+        busy = busy,
+        thinking = thinking,
+        micOn = micOn && connection == ConnectionState.Connected,
+    )
+}
 
 /**
  * Connects the two brains: Gemini Live (reasoning) and the local engine (routing, safety, execution).
@@ -93,6 +109,28 @@ class AgentController(private val context: Context) {
     private var speechStartedAt = 0L
     private val firstSeen = HashSet<Metric>()
 
+    val tv = isTv(context)
+    val remote = RemoteShortcut(settings, scope, SystemClock::uptimeMillis) { AgentAccessibilityService.instance?.updateKeyFiltering() }
+
+    private var tracker: InteractionTracker? = null
+    private var ticker: Job? = null
+    private var finishing: Job? = null
+    private var openedAt = 0L
+    private var errorSince = 0L
+    private var lastActionError: String? = null
+    /** The person said no. That ends the action, and it is not an error. */
+    private var declined = false
+    private var speaking = false
+    private var backHeld = false
+
+    private val prompter = Prompter(context)
+    private var voiceAnswer: VoiceAnswerBuffer? = null
+    private var answerText = ""
+    private var runningId: String? = null
+    private var confirmingId: String? = null
+    /** Calls the server dropped while the person was answering by voice; reported as text instead. */
+    private val detached = HashSet<String>()
+
     private val executor = ActionExecutor(Device(), ConfirmationGate { askUser(it) })
     private val startedAt = HashMap<String, Long>()
     private val queue = ActionQueue(
@@ -100,6 +138,7 @@ class AgentController(private val context: Context) {
         execute = { call -> runCall(call) },
         onStart = { call ->
             startedAt[call.id] = SystemClock.uptimeMillis()
+            runningId = call.id
             updateItem(call, TimelineItem.Status.RUNNING, "")
             refresh("Executing: ${describe(call)}")
         },
@@ -139,7 +178,7 @@ class AgentController(private val context: Context) {
         }
         val model = settings.model
         val voice = settings.voice
-        val instruction = Instruction.build(settings.language, settings.hinglish)
+        val instruction = Instruction.build(settings.language, settings.hinglish, tv)
         session = LiveSession(
             scope,
             open = { listener -> Network.webSocket(key, main, listener) },
@@ -162,18 +201,29 @@ class AgentController(private val context: Context) {
             micWanted = false
             return
         }
-        VoiceSessionService.start(context)
+        try {
+            VoiceSessionService.start(context)
+        } catch (e: Exception) {
+            onVoiceServiceFailed(e.message ?: "Android refused to start the microphone from the background.")
+        }
     }
 
     fun onVoiceServiceReady() {
-        if (!micWanted || mic != null) return
+        if (!micWanted) {
+            // Stopped before Android had finished starting the service.
+            VoiceSessionService.stop(context)
+            return
+        }
+        if (mic != null) return
         player()
         mic = MicCapture(
             onChunk = { pcm, level ->
                 val s = session
                 main.post {
                     if (mic == null) return@post
-                    s?.send(GeminiProtocol.audio(pcm))
+                    // Gemini must not hear Jarvis's own question.
+                    if (prompter.speaking) return@post
+                    (session ?: s)?.send(GeminiProtocol.audio(pcm))
                     onMicLevel(level)
                 }
             },
@@ -200,22 +250,133 @@ class AgentController(private val context: Context) {
         refresh("Microphone off.")
     }
 
+    // ---- floating orb and TV remote ----
+
+    /** A deliberate tap or remote press: open the panel and listen for one request. */
+    fun openInteraction() {
+        if (tracker != null) return
+        if (finishing?.isActive == true) endSession()
+        val now = SystemClock.uptimeMillis()
+        tracker = InteractionTracker(now)
+        openedAt = now
+        errorSince = 0L
+        lastActionError = null
+        declined = false
+        stopLatch = false
+        utterance = ""
+        reply = ""
+        // The panel goes up first: Android allows the microphone because a window of ours is visible.
+        _state.update { it.copy(interaction = true, completed = false, thinking = false, error = null, transcript = "", reply = "", status = "Connecting…") }
+        renderOverlay()
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            fail("Microphone permission is needed. Open SAJI JARVIS and allow it.")
+        } else {
+            startVoice()
+        }
+        ticker = scope.launch {
+            while (true) {
+                delay(250)
+                tick()
+            }
+        }
+    }
+
+    private fun tick() {
+        val t = tracker ?: return
+        val now = SystemClock.uptimeMillis()
+        val current = _state.value
+        if (current.error != null) {
+            if (errorSince == 0L) errorSince = now
+            if (now - errorSince > 6_000) endSession()
+            return
+        }
+        if (current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
+            t.activity(now)
+            return
+        }
+        val decision = t.decide(
+            now,
+            busy = queue.isBusy || routeJob?.isActive == true,
+            paused = queue.isPaused,
+            speaking = speaking,
+            confirming = confirmation != null,
+        )
+        when (decision) {
+            InteractionTracker.Decision.COMPLETE -> finishInteraction()
+            InteractionTracker.Decision.TIMEOUT -> endSession()
+            InteractionTracker.Decision.KEEP -> Unit
+        }
+    }
+
+    /** The request is done: microphone off at once, show the result briefly, then collapse. */
+    private fun finishInteraction() {
+        ticker?.cancel()
+        tracker = null
+        stopVoice()
+        val failure = lastActionError
+        val summary = if (declined) "Action cancelled." else "Done."
+        if (failure == null) _state.update { it.copy(completed = true, thinking = false, status = summary) }
+        else fail(failure)
+        finishing = scope.launch {
+            delay(if (failure == null) 1_200L else 4_000L)
+            endSession()
+        }
+    }
+
+    /** STOP from a floating control, a notification or the remote. */
+    fun stopByUser() {
+        if (_state.value.interaction) endSession() else stopTask("Stopped by the user.")
+    }
+
+    fun onScreenOff() {
+        if (_state.value.interaction) endSession()
+    }
+
+    /** Keys from the Accessibility filter. True means the key is Jarvis's and stops here. */
+    fun onRemoteKey(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            val down = event.action == KeyEvent.ACTION_DOWN
+            if (down && _state.value.interaction) {
+                backHeld = true
+                endSession()
+                return true
+            }
+            if (backHeld) {
+                if (!down) backHeld = false
+                return true
+            }
+        }
+        return remote.onServiceKey(event) { if (tracker != null) endSession() else openInteraction() }
+    }
+
+    fun renderOverlay() {
+        overlay()?.render(_state.value, settings.floatingOrb)
+    }
+
     fun endSession() {
+        ticker?.cancel()
+        finishing?.cancel()
+        tracker = null
         stopTask("Session ended.")
         stopVoice()
         session?.stop()
         session = null
         player?.release()
         player = null
+        speaking = false
+        prompter.release()
+        detached.clear()
         pendingText = null
         stopScreen()
-        _state.update { it.copy(connection = ConnectionState.Disconnected, error = null) }
+        _state.update {
+            it.copy(connection = ConnectionState.Disconnected, error = null, interaction = false, thinking = false, completed = false)
+        }
         refresh("Session ended.")
     }
 
     private fun player(): PcmPlayer = player ?: PcmPlayer(
         onLevel = { level -> main.post { _level.value = level; if (!queue.isBusy) setOrb(OrbState.SPEAKING) } },
-        onIdle = { main.post { _level.value = 0f; refresh(if (mic != null) "Listening…" else "Ready.") } },
+        onIdle = { main.post { speaking = false; _level.value = 0f; refresh(if (mic != null) "Listening…" else "Ready.") } },
     ).also { player = it }
 
     private fun onConnection(connection: ConnectionState) {
@@ -270,12 +431,14 @@ class AgentController(private val context: Context) {
         when (val event = endpoint.update(level, now)) {
             SpeechEndpoint.Event.Started -> {
                 speechStartedAt = now
+                tracker?.activity(now)
                 firstSeen.remove(Metric.TRANSCRIPT)
                 if (_state.value.orb == OrbState.IDLE) setOrb(OrbState.LISTENING)
             }
             is SpeechEndpoint.Event.Ended -> {
                 metrics.record(Metric.ENDPOINT, now - event.lastVoiceAt)
                 markSpeechEnd(event.lastVoiceAt)
+                if (tracker != null && !queue.isBusy) _state.update { it.copy(thinking = true) }
             }
             null -> Unit
         }
@@ -310,13 +473,18 @@ class AgentController(private val context: Context) {
     private fun onServerEvent(event: ServerEvent) {
         when (event) {
             is ServerEvent.Audio -> {
+                tracker?.activity(SystemClock.uptimeMillis())
+                clearThinking()
                 sinceSpeech(Metric.FIRST_RESPONSE)
                 if (settings.voiceReplies && !(stopLatch && SystemClock.uptimeMillis() - stoppedAt < 1_500)) {
+                    speaking = true
                     player().apply { speed = settings.speed }.play(event.pcm)
                 }
             }
             is ServerEvent.InputTranscript -> onTranscript(event.text)
             is ServerEvent.OutputTranscript -> {
+                tracker?.replyText(event.text, SystemClock.uptimeMillis())
+                clearThinking()
                 sinceSpeech(Metric.FIRST_RESPONSE)
                 if (newTurn) reply = ""
                 newTurn = false
@@ -324,28 +492,40 @@ class AgentController(private val context: Context) {
                 _state.update { it.copy(reply = reply) }
             }
             is ServerEvent.ToolCalls -> {
+                clearThinking()
                 sinceSpeech(Metric.FIRST_TOOL)
                 routeJob?.cancel()
                 event.calls.forEach(::onToolCall)
             }
             is ServerEvent.ToolCancelled -> {
-                confirmation?.complete(false)
-                queue.cancel(event.ids)
-                _state.update { s -> s.copy(timeline = s.timeline.map { if (it.id in event.ids) it.copy(status = TimelineItem.Status.FAILED, detail = "Cancelled") else it }) }
-                refresh("Listening…")
+                // Saying "haan" counts as an interruption to the server, which then drops the call that
+                // is being confirmed. The person's answer on the phone still decides that one.
+                val answering = confirmingId?.takeIf { it in event.ids && voiceAnswer != null }
+                if (answering != null) detached += answering else confirmation?.complete(false)
+                val ids = event.ids - setOfNotNull(answering)
+                queue.cancel(ids)
+                _state.update { s -> s.copy(timeline = s.timeline.map { if (it.id in ids) it.copy(status = TimelineItem.Status.FAILED, detail = "Cancelled") else it }) }
+                if (answering == null) refresh("Listening…")
             }
             ServerEvent.Interrupted -> {
                 player?.flush()
+                speaking = false
                 endTurn()
                 refresh("Listening…")
             }
             ServerEvent.TurnComplete -> {
+                tracker?.turnComplete(SystemClock.uptimeMillis())
+                clearThinking()
                 endTurn()
                 if (!queue.isBusy) refresh(if (mic != null) "Listening…" else "Task completed.")
             }
             is ServerEvent.Usage -> _state.update { it.copy(tokens = event.totalTokens) }
             else -> Unit
         }
+    }
+
+    private fun clearThinking() {
+        if (_state.value.thinking) _state.update { it.copy(thinking = false) }
     }
 
     private fun endTurn() {
@@ -359,6 +539,20 @@ class AgentController(private val context: Context) {
         val now = SystemClock.uptimeMillis()
         if (now - lastPieceAt > 1_200) utterance = ""
         lastPieceAt = now
+        val answering = voiceAnswer
+        if (confirmation != null && answering != null) {
+            // While a question is open, speech is an answer to it, never a new command.
+            answerText = (if (utterance.isEmpty()) "" else answerText) + piece
+            utterance += piece
+            _state.update { it.copy(transcript = answerText.trim()) }
+            if (CommandRouter.route(answerText) == LocalCommand.Stop && ConfirmationParser.parse(answerText) != VoiceAnswer.NO) {
+                stopByUser()
+            } else {
+                answering.feed(piece, now)
+            }
+            return
+        }
+        tracker?.request(now)
         if (utterance.isEmpty()) _state.update { it.copy(reply = "") }
         utterance += piece
         _state.update { it.copy(transcript = utterance.trim()) }
@@ -366,7 +560,11 @@ class AgentController(private val context: Context) {
         routeJob?.cancel()
         when {
             // Stop and pause act on the words themselves, before the model answers.
-            command == LocalCommand.Stop -> { stopTask("Stopped by voice."); utterance = "" }
+            command == LocalCommand.Stop -> {
+                stopTask("Stopped by voice.")
+                utterance = ""
+                if (tracker != null) endSession()
+            }
             command == LocalCommand.Pause -> pauseTask()
             else -> {
                 // A new request after Stop releases the latch.
@@ -390,7 +588,11 @@ class AgentController(private val context: Context) {
     private fun onToolCall(call: ToolCall) {
         if (call.name in Tools.control) {
             val result = when (call.name) {
-                "stop_current_task" -> { stopTask("Stopped on request."); ToolResult.ok("Stopped.") }
+                "stop_current_task" -> {
+                    stopTask("Stopped on request.")
+                    if (tracker != null) endSession()
+                    ToolResult.ok("Stopped.")
+                }
                 "pause_current_task" -> { pauseTask(); ToolResult.ok("Paused.") }
                 "resume_current_task" -> { resumeTask(); ToolResult.ok("Resumed.") }
                 else -> ToolResult.ok("Status.", queue.status() + ("recent" to log.recent(5).map { "${it.tool}: ${if (it.ok) "ok" else "failed"}" }))
@@ -400,6 +602,10 @@ class AgentController(private val context: Context) {
         }
         if (stopLatch) {
             respond(call, ToolResult.fail("The user pressed Stop. Do nothing until they ask for something new."))
+            return
+        }
+        if (confirmation != null) {
+            respond(call, ToolResult.fail("The phone is waiting for the user's yes or no. Do nothing else now."))
             return
         }
         // The local engine may already have run this exact instant command.
@@ -416,11 +622,14 @@ class AgentController(private val context: Context) {
     private fun enqueue(call: ToolCall) {
         val item = TimelineItem(call.id, describe(call), "", TimelineItem.Status.QUEUED)
         _state.update { it.copy(timeline = (it.timeline + item).takeLast(12), busy = true, error = null) }
+        tracker?.action(call.name !in READ_ONLY, SystemClock.uptimeMillis())
         overlay()?.showStop(true)
         queue.submit(call)
     }
 
     private suspend fun runCall(call: ToolCall): ToolResult {
+        // A TV panel holding D-pad focus would be read instead of the app underneath.
+        if (overlay()?.releaseFocus() == true) delay(350)
         if (settings.confirmEveryAction && call.name !in READ_ONLY) {
             val pkg = AgentAccessibilityService.instance?.snapshot()?.packageName.orEmpty()
             val detail = describe(call) + (call.args["text"]?.let { "\n$it" } ?: "")
@@ -436,9 +645,21 @@ class AgentController(private val context: Context) {
         if (result.ok && call.name !in READ_ONLY) sinceSpeech(Metric.FIRST_ACTION)
         updateItem(call, if (result.ok) TimelineItem.Status.DONE else TimelineItem.Status.FAILED, result.message)
         if (call.name !in READ_ONLY) log.add(call.name, result.ok, if (result.ok) describe(call) else result.message)
+        tracker?.activity(SystemClock.uptimeMillis())
+        if (call.name !in READ_ONLY) lastActionError = if (result.ok || declined) null else result.message
         if (call.id.startsWith("local-")) {
             val key = call.name + call.args
             recentLocal[key]?.let { recentLocal[key] = it.first to result }
+        } else if (detached.remove(call.id)) {
+            // Also stops the model from running the same action a second time.
+            recentLocal[call.name + call.args] = SystemClock.uptimeMillis() to result
+            tracker?.awaitingModel(SystemClock.uptimeMillis())
+            session?.send(
+                GeminiProtocol.text(
+                    "[App notice] The user answered the confirmation for '${describe(call)}'. " +
+                        "Result: ${if (result.ok) "done" else "not done. ${result.message}"}. Do not repeat it. Tell the user in one short sentence.",
+                ),
+            )
         } else {
             respond(call, result)
         }
@@ -451,6 +672,7 @@ class AgentController(private val context: Context) {
     }
 
     private fun respond(call: ToolCall, result: ToolResult) {
+        tracker?.awaitingModel(SystemClock.uptimeMillis())
         session?.send(GeminiProtocol.toolResponse(call, result))
     }
 
@@ -463,6 +685,7 @@ class AgentController(private val context: Context) {
         confirmation?.complete(false)
         queue.stop(reason)
         player?.flush()
+        speaking = false
         pendingText = null
         overlay()?.hideAll()
         _state.update { it.copy(busy = false, confirmation = null) }
@@ -485,14 +708,55 @@ class AgentController(private val context: Context) {
     private suspend fun askUser(request: ConfirmRequest): Boolean {
         val answer = CompletableDeferred<Boolean>()
         confirmation = answer
-        _state.update { it.copy(confirmation = request, status = "Waiting for your confirmation…") }
+        confirmingId = runningId
+        _state.update { it.copy(confirmation = request, thinking = false, status = "Waiting for your confirmation…") }
         overlay()?.showConfirmation(request, ::answerConfirmation)
-        return try {
+        // Voice answers only when the person already has the microphone on.
+        val listener = if (mic != null) scope.launch { listenForAnswer(answer) } else null
+        val confirmed = try {
             withTimeoutOrNull(30_000) { answer.await() } ?: false
         } finally {
+            listener?.cancel()
+            voiceAnswer = null
+            confirmingId = null
             confirmation = null
             overlay()?.hideConfirmation()
             _state.update { it.copy(confirmation = null) }
+        }
+        if (!confirmed) {
+            declined = true
+            refresh("Action cancelled.")
+        }
+        // Let focus return to the app before the screen is read again.
+        if (tv) delay(300)
+        return confirmed
+    }
+
+    private suspend fun listenForAnswer(answer: CompletableDeferred<Boolean>) {
+        val buffer = VoiceAnswerBuffer(Long.MAX_VALUE)
+        answerText = ""
+        voiceAnswer = buffer
+        player?.flush()
+        speaking = false
+        suspend fun ask(question: String) {
+            buffer.reopen(Long.MAX_VALUE)
+            if (settings.voiceReplies) prompter.say(question)
+            utterance = ""
+            buffer.reopen(SystemClock.uptimeMillis() + 300)
+        }
+        ask("Should I continue with this action?")
+        var repeats = 0
+        while (!answer.isCompleted) {
+            delay(150)
+            when (buffer.poll(SystemClock.uptimeMillis())) {
+                VoiceAnswer.YES -> answer.complete(true)
+                VoiceAnswer.NO -> answer.complete(false)
+                VoiceAnswer.UNCLEAR -> {
+                    _state.update { it.copy(status = "Say haan or nahi, or press Yes or No.") }
+                    if (repeats++ < 2) ask("Please say haan, or nahi.")
+                }
+                null -> Unit
+            }
         }
     }
 
@@ -550,7 +814,12 @@ class AgentController(private val context: Context) {
     // ---- misc ----
 
     fun onAccessibilityChanged() {
-        main.post { _state.update { it.copy(screenControl = AgentAccessibilityService.instance != null) } }
+        main.post {
+            val connected = AgentAccessibilityService.instance != null
+            if (connected) settings.accessibilityWasConnected = true
+            _state.update { it.copy(screenControl = connected) }
+            renderOverlay()
+        }
     }
 
     fun clearHistory() {
@@ -564,6 +833,7 @@ class AgentController(private val context: Context) {
     fun clearConfiguration() {
         endSession()
         settings.clearAll()
+        remote.reset()
     }
 
     private fun overlay() = AgentAccessibilityService.instance?.overlay
@@ -608,6 +878,12 @@ class AgentController(private val context: Context) {
         "get_visible_screen_summary" -> "Read the screen"
         "capture_screen_frame" -> "Look at the screen"
         else -> call.name
+    }
+
+    // Keep last: it renders using the fields above.
+    init {
+        // Posted, never immediate: rendering looks this controller up, which must have finished constructing.
+        scope.launch(Dispatchers.Main) { _state.collect { renderOverlay() } }
     }
 
     private companion object {

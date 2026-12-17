@@ -30,10 +30,18 @@ class ActionValidatorTest {
 
 class SafetyPolicyTest {
     @Test fun sensitiveButtonsNeedConfirmation() {
-        for (label in listOf("Send", "Pay now", "Delete chat", "Post", "Voice call", "भेजें")) {
+        for (label in listOf("Send", "Delete chat", "Post", "Voice call", "भेजें")) {
             assertTrue(label, SafetyPolicy.assessTap(screen(), el("e1", label)) is SafetyPolicy.Verdict.Confirm)
         }
         assertEquals(SafetyPolicy.Verdict.Allow, SafetyPolicy.assessTap(screen(), el("e1", "Search")))
+    }
+
+    @Test fun paymentButtonsAreNeverPressed() {
+        for (label in listOf("Pay now", "Buy", "Purchase", "Checkout", "Place order", "Withdraw")) {
+            assertTrue(label, SafetyPolicy.assessTap(screen(), el("e1", label)) is SafetyPolicy.Verdict.Block)
+        }
+        // A free "Subscribe" button still only asks first.
+        assertTrue(SafetyPolicy.assessTap(screen(), el("e1", "Subscribe")) is SafetyPolicy.Verdict.Confirm)
     }
 
     @Test fun okInADeleteDialogNeedsConfirmation() {

@@ -12,8 +12,8 @@ android {
         applicationId = "com.sajid.freefall"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.0"
 
         // The initial target is the user's 32-bit ARM Android phone.
         ndk {

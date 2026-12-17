@@ -17,7 +17,9 @@ import com.sajid.freefall.ScreenCaptureService
 fun hasMic(context: Context) = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 fun openAccessibilitySettings(context: Context) {
-    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    // Some TV builds have no Accessibility screen of their own; fall back to the main settings.
+    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
 }
 
 /** Asks for the microphone (and, on Android 13+, notifications for the session controls). */

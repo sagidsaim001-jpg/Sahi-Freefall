@@ -15,7 +15,7 @@ class VoiceSessionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val controller = JarvisApp.controller(this)
         when (intent?.action) {
-            ACTION_STOP_TASK -> controller.stopTask("Stopped by the user.")
+            ACTION_STOP_TASK -> controller.stopByUser()
             ACTION_END -> controller.endSession()
             ACTION_START -> try {
                 val notification = Notifications.voice(this)
@@ -24,8 +24,10 @@ class VoiceSessionService : Service() {
                 } else {
                     startForeground(Notifications.VOICE_ID, notification)
                 }
+                starting = false
                 controller.onVoiceServiceReady()
             } catch (e: Exception) {
+                starting = false
                 controller.onVoiceServiceFailed(e.message ?: "Android refused the microphone service.")
                 stopSelf()
             }
@@ -44,11 +46,16 @@ class VoiceSessionService : Service() {
         const val ACTION_END = "com.sajid.freefall.END_SESSION"
         const val ACTION_STOP_TASK = "com.sajid.freefall.STOP_TASK"
 
+        /** Stopping a foreground service before it has started crashes the app. */
+        @Volatile private var starting = false
+
         fun start(context: Context) {
+            starting = true
             context.startForegroundService(Intent(context, VoiceSessionService::class.java).setAction(ACTION_START))
         }
 
         fun stop(context: Context) {
+            if (starting) return
             context.stopService(Intent(context, VoiceSessionService::class.java))
         }
     }

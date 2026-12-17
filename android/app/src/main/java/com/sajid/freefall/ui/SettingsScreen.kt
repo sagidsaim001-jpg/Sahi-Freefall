@@ -70,6 +70,19 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
 
+        if (controller.tv) Section("SAJI JARVIS TV SETTINGS") { TvSettings(controller) }
+
+        Section("Floating assistant") {
+            Toggle("Show the floating Jarvis orb over other apps", s.floatingOrb, refresh) {
+                s.floatingOrb = it
+                controller.renderOverlay()
+            }
+            Hint(
+                if (state.screenControl) "Tap the orb to speak one request. The microphone turns off when it is done. Drag the orb to move it."
+                else "The orb appears once Accessibility is on.",
+            )
+        }
+
         Section("AI configuration") {
             ConnectionForm(controller)
             Hint("Session: ${state.connection.javaClass.simpleName}. Tokens in current session: ${if (state.tokens > 0) state.tokens.toString() else "not reported yet"}.")
