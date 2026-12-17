@@ -42,14 +42,16 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    /** False when Android's Keystore refused to store the key; the field then keeps it. */
+    /** Only an explicit Save/Save and test action writes a non-empty field to encrypted storage. */
     fun save(): Boolean {
         var stored = true
-        if (ExampleKey.mayStore(key, saved)) {
+        if (key.isNotBlank()) {
             stored = runCatching { controller.settings.apiKey = key }.isSuccess
-            if (stored) saved = true
+            if (stored) {
+                saved = true
+                key = ""
+            }
         }
-        if (stored) key = ""
         controller.settings.model = model
         controller.endSession()
         onSaved()
@@ -65,15 +67,19 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
         OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Live model ID") })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(enabled = !testing, onClick = {
-                save()
-                testing = true
-                result = "Testing…"
-                scope.launch {
-                    val apiKey = controller.settings.apiKey
-                    val (text, list) = withContext(Dispatchers.IO) { testConnection(apiKey, model) }
-                    result = text
-                    models = list
-                    testing = false
+                val stored = save()
+                if (!stored) {
+                    result = "Could not save the key. Check Android Keystore and try again."
+                } else {
+                    testing = true
+                    result = "Testing…"
+                    scope.launch {
+                        val apiKey = controller.settings.apiKey
+                        val (text, list) = withContext(Dispatchers.IO) { testConnection(apiKey, model) }
+                        result = text
+                        models = list
+                        testing = false
+                    }
                 }
             }) { Text("Save and test") }
             OutlinedButton(onClick = { result = if (save()) "Saved." else "Could not save the key." }) { Text("Save") }
@@ -84,15 +90,10 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
                 }
             }
         }
-        // One tap fills in and saves the example, but never over a key that is already saved.
         TextButton(onClick = {
-            result = if (saved) {
-                "Example not added, so your saved key is kept. To try it, use Clear saved configuration first."
-            } else {
-                key = ExampleKey.VALUE
-                model = GeminiProtocol.DEFAULT_MODEL
-                if (save()) "Example key added and saved. It is not a real key, so it will not connect." else "Example filled in, but it could not be saved."
-            }
+            key = ExampleKey.VALUE
+            model = GeminiProtocol.DEFAULT_MODEL
+            result = "Demo value filled in. It is deliberately invalid; tap Save and test to see the rejection. Your saved key is unchanged until you save."
         }) { Text("Add example") }
         if (result.isNotEmpty()) Text(result, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
         Text(
@@ -103,7 +104,7 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
     }
 }
 
-/** Lists the account's Live models and checks the chosen one is among them. */
+/** Lists the account's Live models and checks the chosen model is among them. */
 private fun testConnection(apiKey: String, model: String): Pair<String, List<String>> {
     if (apiKey.isBlank()) return "Enter an API key first." to emptyList()
     if (GeminiProtocol.isEphemeral(apiKey)) return "Short-lived token saved. It is checked when a session starts." to emptyList()
