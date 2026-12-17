@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SAHI Freefall</string>
-    <string name="accessibility_service_description">Allows SAHI Freefall to perform only the screen actions you review and approve.</string>
+    <string name="app_name">SAJI JARVIS</string>
+    <string name="accessibility_service_description">Lets SAJI JARVIS read the visible screen and tap, scroll, type and navigate when you ask. Sensitive actions need your confirmation. Password fields are never read or filled.</string>
 </resources>

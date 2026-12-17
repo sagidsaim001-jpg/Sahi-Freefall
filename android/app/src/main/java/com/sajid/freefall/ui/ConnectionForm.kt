@@ -1,0 +1,107 @@
+package com.sajid.freefall.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sajid.freefall.agent.AgentController
+import com.sajid.freefall.ai.GeminiProtocol
+import com.sajid.freefall.ai.Network
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** API key, model and a real connection test, shared by onboarding and settings. */
+@Composable
+fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
+    var key by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(controller.settings.apiKey.isNotBlank()) }
+    var model by remember { mutableStateOf(controller.settings.model) }
+    var models by remember { mutableStateOf(emptyList<String>()) }
+    var menu by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun save() {
+        if (key.isNotBlank()) {
+            controller.settings.apiKey = key
+            key = ""
+            saved = true
+        }
+        controller.settings.model = model
+        controller.endSession()
+        onSaved()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            key, { key = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(if (saved) "Gemini API key (saved; type to replace)" else "Gemini API key") },
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Live model ID") })
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(enabled = !testing, onClick = {
+                save()
+                testing = true
+                result = "Testing…"
+                scope.launch {
+                    val apiKey = controller.settings.apiKey
+                    val (text, list) = withContext(Dispatchers.IO) { testConnection(apiKey, model) }
+                    result = text
+                    models = list
+                    testing = false
+                }
+            }) { Text("Save and test") }
+            OutlinedButton(onClick = { save(); result = "Saved." }) { Text("Save") }
+            if (models.isNotEmpty()) {
+                OutlinedButton(onClick = { menu = true }) { Text("Models") }
+                DropdownMenu(menu, { menu = false }) {
+                    models.forEach { m -> DropdownMenuItem({ Text(m) }, onClick = { model = m; menu = false; controller.settings.model = m }) }
+                }
+            }
+        }
+        if (result.isNotEmpty()) Text(result, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "The key is encrypted with Android Keystore. A key kept on a phone can still be extracted by a determined " +
+                "attacker; for production, paste a short-lived token (auth_tokens/…) issued by your own server.",
+            fontSize = 12.sp, color = Muted,
+        )
+    }
+}
+
+/** Lists the account's Live models and checks the chosen one is among them. */
+private fun testConnection(apiKey: String, model: String): Pair<String, List<String>> {
+    if (apiKey.isBlank()) return "Enter an API key first." to emptyList()
+    if (GeminiProtocol.isEphemeral(apiKey)) return "Short-lived token saved. It is checked when a session starts." to emptyList()
+    return try {
+        val models = Network.listLiveModels(apiKey)
+        val id = model.trim().removePrefix("models/")
+        val text = when {
+            models.isEmpty() -> "The key works, but this account has no Live API model."
+            id in models -> "Key accepted. $id is available for Live sessions."
+            else -> "Key accepted, but '$id' is not in this account's Live models. Pick one with Models."
+        }
+        text to models
+    } catch (e: Exception) {
+        (e.message ?: "Connection failed.") to emptyList()
+    }
+}

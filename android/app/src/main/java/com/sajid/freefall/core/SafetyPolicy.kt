@@ -9,8 +9,11 @@ object SafetyPolicy {
     }
 
     private val blockedPackages = listOf("permissioncontroller", "packageinstaller", "com.android.systemui.keyguard")
-    private val financial = listOf("bank", "wallet", "easypaisa", "jazzcash", "sadapay", "nayapay", "paypal", "binance", ".pay", "paisa", "upi", "hbl", "ubl", "meezan")
-    private val messaging = listOf("whatsapp", "telegram", "messaging", "com.android.mms", ".gm", "mail", "instagram", "facebook", "orca", "snapchat", "twitter", "linkedin", "discord", "signal", "slack")
+    private val financial = listOf("bank", "wallet", "easypaisa", "jazzcash", "sadapay", "nayapay", "paypal", "binance", "paisa", "meezan")
+    private val financialSegments = setOf("pay", "upi", "hbl", "ubl")
+    /** The agent must not operate its own settings or confirmation buttons. */
+    private const val OWN_PACKAGE = "com.sajid.freefall"
+    private val messaging = listOf("whatsapp", "telegram", "messaging", "com.android.mms", "android.gm", "mail", "instagram", "facebook", "orca", "snapchat", "twitter", "linkedin", "discord", "signal", "slack")
 
     private val sensitiveWords = Regex(
         "(?<![\\p{L}\\p{N}])(send|sent|pay|buy|purchase|order|checkout|subscribe|delete|remove|erase|uninstall|reset|" +
@@ -22,13 +25,14 @@ object SafetyPolicy {
     private val affirmative = Regex("^(ok|okay|yes|continue|proceed|done|agree|accept|haan|ji)$", RegexOption.IGNORE_CASE)
     private val security = Regex("unknown (apps|sources)|play protect|screen lock|password|fingerprint|device admin|accessibility|developer options|factory", RegexOption.IGNORE_CASE)
 
-    fun isFinancial(pkg: String) = financial.any { pkg.contains(it, ignoreCase = true) }
+    fun isFinancial(pkg: String) = financial.any { pkg.contains(it, ignoreCase = true) } ||
+        pkg.lowercase().split('.').any { it in financialSegments }
     fun isMessaging(pkg: String) = messaging.any { pkg.contains(it, ignoreCase = true) }
-    fun isBlockedPackage(pkg: String) = blockedPackages.any { pkg.contains(it, ignoreCase = true) }
+    fun isBlockedPackage(pkg: String) = pkg.startsWith(OWN_PACKAGE) || blockedPackages.any { pkg.contains(it, ignoreCase = true) }
 
     fun assessTap(screen: ScreenSnapshot, target: UiElement?): Verdict {
         val pkg = screen.packageName
-        if (isBlockedPackage(pkg)) return Verdict.Block("Permission and installer screens must be handled by you.")
+        if (isBlockedPackage(pkg)) return Verdict.Block("Permission, installer and Jarvis screens must be handled by you.")
         if (target?.password == true) return Verdict.Block("Password fields must be handled by you.")
         if (isFinancial(pkg)) return Verdict.Confirm("This is a banking or payment app.")
         val label = target?.label.orEmpty().trim()
@@ -47,7 +51,7 @@ object SafetyPolicy {
 
     fun assessType(screen: ScreenSnapshot, target: UiElement?, text: String, submit: Boolean): Verdict {
         val pkg = screen.packageName
-        if (isBlockedPackage(pkg)) return Verdict.Block("Permission and installer screens must be handled by you.")
+        if (isBlockedPackage(pkg)) return Verdict.Block("Permission, installer and Jarvis screens must be handled by you.")
         if (target == null) return Verdict.Block("No text field is selected.")
         if (target.password || Redactor.isSecretField(target.label + " " + target.viewId)) {
             return Verdict.Block("Passwords, PINs, OTPs and card details must be typed by you.")

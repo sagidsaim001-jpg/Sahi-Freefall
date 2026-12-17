@@ -176,6 +176,9 @@ class ActionExecutor(private val device: DeviceControl, private val gate: Confir
         val before = device.snapshot()?.contentHash
         if (!block()) return ToolResult.fail("Android did not accept the action.", read()?.let(::summary) ?: emptyMap())
         device.settle()
+        // A cold app start can take a few seconds to reach the front.
+        var waits = 0
+        while (expectPackage != null && waits++ < 6 && device.snapshot()?.packageName != expectPackage) device.settle()
         val after = read() ?: return ToolResult.ok(success, mapOf("verified" to false))
         val data = summary(after) + ("screen_changed" to (after.contentHash != before))
         if (expectPackage != null && after.packageName != expectPackage) {

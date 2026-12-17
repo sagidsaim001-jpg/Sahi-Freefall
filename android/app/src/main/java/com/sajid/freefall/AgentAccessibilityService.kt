@@ -2,134 +2,280 @@ package com.sajid.freefall
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings as AndroidSettings
 import android.util.DisplayMetrics
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
-import android.widget.Toast
+import android.view.accessibility.AccessibilityNodeInfo
+import com.sajid.freefall.agent.OverlayController
+import com.sajid.freefall.core.AppInfo
+import com.sajid.freefall.core.DeviceControl
+import com.sajid.freefall.core.ScreenSnapshot
+import com.sajid.freefall.core.UiElement
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /**
- * Executes only a short allow-listed action plan after the user presses
- * the explicit "Review & run actions" button in the app.
+ * Performs the actions that the agent engine has validated. It reads the screen only when
+ * asked; accessibility events are used solely to notice when the UI stops changing.
  */
-class AgentAccessibilityService : AccessibilityService() {
+class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     private val handler = Handler(Looper.getMainLooper())
-    @Volatile private var stopRequested = false
+    @Volatile private var lastEventAt = 0L
+    private var screenCounter = 0
+    private var lastHash = 0
+    private var nodes: Map<String, AccessibilityNodeInfo> = emptyMap()
+    private var shown: Map<String, UiElement> = emptyMap()
+    var overlay: OverlayController? = null
+        private set
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        overlay = OverlayController(this)
+        JarvisApp.controller(this).onAccessibilityChanged()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No keylogging or screen-content collection is done from events.
+        // Only the timestamp is kept. Event text is never read or stored.
+        if (event != null && event.packageName != packageName) lastEventAt = SystemClock.uptimeMillis()
     }
 
     override fun onInterrupt() {
-        stopApprovedActions()
+        JarvisApp.controller(this).stopTask("Accessibility was interrupted.")
     }
 
-    fun runApprovedActions(actions: List<AgentAction>) {
-        if (actions.isEmpty()) return
-        stopApprovedActions()
-        stopRequested = false
-        actions.take(8).forEachIndexed { index, action ->
-            handler.postDelayed({
-                if (!stopRequested) performApprovedAction(action)
-            }, index * 900L + 250L)
-        }
+    override fun onDestroy() {
+        overlay?.hideAll()
+        overlay = null
+        if (instance === this) instance = null
+        JarvisApp.controller(this).onAccessibilityChanged()
+        super.onDestroy()
     }
 
-    fun stopApprovedActions() {
-        stopRequested = true
-        handler.removeCallbacksAndMessages(null)
-    }
+    override fun isReady() = instance === this
 
-    private fun performApprovedAction(action: AgentAction) {
-        when (action.type) {
-            "tap" -> tap(action.x, action.y)
-            "scroll" -> scroll(action.direction)
-            "type" -> typeIntoFocusedField(action.text)
-            "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
-            else -> Toast.makeText(this, "Unsupported action skipped.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun tap(x: Int, y: Int) {
+    override fun snapshot(): ScreenSnapshot? {
+        val root = rootInActiveWindow ?: return null
         val metrics = displayMetrics()
-        val safeX = x.coerceIn(1, (metrics.widthPixels - 2).coerceAtLeast(1)).toFloat()
-        val safeY = y.coerceIn(1, (metrics.heightPixels - 2).coerceAtLeast(1)).toFloat()
-        val path = Path().apply {
-            moveTo(safeX, safeY)
-            lineTo(safeX + 0.2f, safeY + 0.2f)
+        val elements = ArrayList<UiElement>()
+        val found = HashMap<String, AccessibilityNodeInfo>()
+        val rect = Rect()
+        var visited = 0
+
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (elements.size >= 120 || visited++ > 1500 || depth > 40) return
+            if (node.isVisibleToUser) {
+                node.getBoundsInScreen(rect)
+                val own = node.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                    ?: node.hintText?.toString().orEmpty()
+                val actionable = node.isClickable || node.isEditable || node.isScrollable || node.isCheckable
+                // A clickable row often carries its caption on a child.
+                val label = when {
+                    node.isPassword -> node.hintText?.toString().orEmpty()
+                    own.isNotBlank() -> own
+                    node.isClickable -> childCaption(node)
+                    else -> ""
+                }.replace('\n', ' ').take(200)
+                if (!rect.isEmpty && (actionable || label.isNotBlank())) {
+                    val id = "e${elements.size + 1}"
+                    elements += UiElement(
+                        id = id,
+                        label = label,
+                        role = node.className?.toString()?.substringAfterLast('.') ?: "View",
+                        viewId = node.viewIdResourceName?.substringAfter(":id/").orEmpty(),
+                        clickable = node.isClickable,
+                        editable = node.isEditable,
+                        scrollable = node.isScrollable,
+                        password = node.isPassword,
+                        checkable = node.isCheckable,
+                        focused = node.isFocused,
+                        left = rect.left, top = rect.top, right = rect.right, bottom = rect.bottom,
+                    )
+                    found[id] = node
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, depth + 1) }
         }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 70))
-            .build()
-        dispatchGesture(gesture, null, handler)
+        walk(root, 0)
+        nodes = found
+        shown = elements.associateBy { it.id }
+        val screen = ScreenSnapshot(screenCounter, root.packageName?.toString().orEmpty(), elements, metrics.widthPixels, metrics.heightPixels)
+        // screen_id changes only when the visible content does.
+        if (screenCounter == 0 || screen.contentHash != lastHash) {
+            lastHash = screen.contentHash
+            screenCounter++
+        }
+        return screen.copy(screenId = screenCounter)
     }
 
-    private fun scroll(direction: String) {
+    /** A read-only check that leaves the action snapshot untouched. */
+    fun hasPasswordField(): Boolean {
+        var visited = 0
+        fun find(node: AccessibilityNodeInfo, depth: Int): Boolean {
+            if (visited++ > 800 || depth > 40) return false
+            if (node.isPassword && node.isVisibleToUser) return true
+            return (0 until node.childCount).any { i -> node.getChild(i)?.let { find(it, depth + 1) } == true }
+        }
+        return rootInActiveWindow?.let { find(it, 0) } == true
+    }
+
+    /** The node behind an element, only if the latest read still describes the same thing. */
+    private fun nodeFor(element: UiElement) = nodes[element.id]?.takeIf { shown[element.id]?.signature == element.signature }
+
+    private fun childCaption(node: AccessibilityNodeInfo, depth: Int = 0): String {
+        if (depth > 3) return ""
+        val parts = ArrayList<String>()
+        for (i in 0 until minOf(node.childCount, 8)) {
+            val child = node.getChild(i) ?: continue
+            if (child.isClickable || child.isPassword) continue
+            val text = child.text?.toString() ?: child.contentDescription?.toString() ?: childCaption(child, depth + 1)
+            if (text.isNotBlank()) parts += text
+        }
+        return parts.joinToString(" ").take(200)
+    }
+
+    override suspend fun click(element: UiElement): Boolean {
+        var node = nodeFor(element) ?: return false
+        var hops = 0
+        while (!node.isClickable && hops++ < 4) node = node.parent ?: break
+        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        return tapAt(element.centerX, element.centerY)
+    }
+
+    override suspend fun tapAt(x: Int, y: Int): Boolean {
         val metrics = displayMetrics()
-        val centerX = metrics.widthPixels / 2f
-        val centerY = metrics.heightPixels / 2f
-        val distanceX = metrics.widthPixels * 0.32f
-        val distanceY = metrics.heightPixels * 0.30f
-        val coords = when (direction) {
-            "up" -> floatArrayOf(centerX, centerY + distanceY, centerX, centerY - distanceY)
-            "down" -> floatArrayOf(centerX, centerY - distanceY, centerX, centerY + distanceY)
-            "left" -> floatArrayOf(centerX + distanceX, centerY, centerX - distanceX, centerY)
-            "right" -> floatArrayOf(centerX - distanceX, centerY, centerX + distanceX, centerY)
-            else -> return
-        }
-        val path = Path().apply {
-            moveTo(coords[0], coords[1])
-            lineTo(coords[2], coords[3])
-        }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 420))
-            .build()
-        dispatchGesture(gesture, null, handler)
+        val px = x.coerceIn(1, metrics.widthPixels - 2).toFloat()
+        val py = y.coerceIn(1, metrics.heightPixels - 2).toFloat()
+        val path = Path().apply { moveTo(px, py) }
+        return gesture(path, 60)
     }
 
-    private fun typeIntoFocusedField(value: String) {
-        if (value.isBlank()) return
-        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if (focused == null) {
-            Toast.makeText(this, "No focused text field. Tap the field first.", Toast.LENGTH_SHORT).show()
-            return
+    override suspend fun scroll(direction: String): Boolean {
+        // "down" reveals content below, so the finger travels upwards.
+        snapshot()
+        val forward = direction == "down" || direction == "right"
+        val target = nodes.values.filter { it.isScrollable }.maxByOrNull {
+            val r = Rect().also(it::getBoundsInScreen)
+            r.width().toLong() * r.height()
         }
-        // Never type into password or secure fields, even if a model suggests it.
-        if (focused.isPassword) {
-            focused.recycle()
-            Toast.makeText(this, "Text entry is blocked in password or secure fields.", Toast.LENGTH_LONG).show()
-            return
+        val vertical = direction == "up" || direction == "down"
+        if (vertical && target?.performAction(
+                if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+            ) == true
+        ) return true
+        val m = displayMetrics()
+        val cx = m.widthPixels / 2f
+        val cy = m.heightPixels / 2f
+        val dx = m.widthPixels * 0.35f
+        val dy = m.heightPixels * 0.25f
+        val path = Path()
+        when (direction) {
+            "down" -> { path.moveTo(cx, cy + dy); path.lineTo(cx, cy - dy) }
+            "up" -> { path.moveTo(cx, cy - dy); path.lineTo(cx, cy + dy) }
+            "right" -> { path.moveTo(cx + dx, cy); path.lineTo(cx - dx, cy) }
+            "left" -> { path.moveTo(cx - dx, cy); path.lineTo(cx + dx, cy) }
+            else -> return false
         }
-        val arguments = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value.take(280))
-        }
-        val success = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
-        focused.recycle()
-        if (!success) {
-            Toast.makeText(this, "This app does not allow assisted text entry here.", Toast.LENGTH_SHORT).show()
+        return gesture(path, 280)
+    }
+
+    private suspend fun gesture(path: Path, duration: Long): Boolean {
+        // Our own floating controls must not receive the agent's gestures.
+        overlay?.setPassThrough(true)
+        delay(16)
+        return try {
+            val description = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration)).build()
+            withTimeoutOrNull(3_000) {
+                suspendCancellableCoroutine { cont ->
+                    val accepted = dispatchGesture(description, object : GestureResultCallback() {
+                        override fun onCompleted(g: GestureDescription?) { if (cont.isActive) cont.resume(true) }
+                        override fun onCancelled(g: GestureDescription?) { if (cont.isActive) cont.resume(false) }
+                    }, handler)
+                    if (!accepted) cont.resume(false)
+                }
+            } ?: false
+        } finally {
+            overlay?.setPassThrough(false)
         }
     }
+
+    override suspend fun setText(element: UiElement, text: String): Boolean {
+        val node = nodeFor(element) ?: return false
+        if (node.isPassword) return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    override suspend fun submit(element: UiElement): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val node = nodeFor(element) ?: return false
+        node.refresh()
+        return node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
+
+    override fun back() = performGlobalAction(GLOBAL_ACTION_BACK)
+    override fun home() = performGlobalAction(GLOBAL_ACTION_HOME)
+
+    override fun installedApps(): List<AppInfo> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .map { AppInfo(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
+            .distinctBy { it.packageName }
+    }
+
+    // An enabled accessibility service is allowed to start activities from the background.
+    override fun launch(packageName: String): Boolean {
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        return start(intent)
+    }
+
+    override fun openScreen(screen: String): Boolean = when (screen) {
+        "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+        "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        "settings" -> start(Intent(AndroidSettings.ACTION_SETTINGS))
+        "wifi" -> start(Intent(AndroidSettings.ACTION_WIFI_SETTINGS))
+        "bluetooth" -> start(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))
+        "display" -> start(Intent(AndroidSettings.ACTION_DISPLAY_SETTINGS))
+        "apps" -> start(Intent(AndroidSettings.ACTION_APPLICATION_SETTINGS))
+        else -> false
+    }
+
+    private fun start(intent: Intent): Boolean = runCatching {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
+    override suspend fun settle() {
+        val start = SystemClock.uptimeMillis()
+        delay(120)
+        while (true) {
+            val now = SystemClock.uptimeMillis()
+            if (now - start > 1_500 || now - maxOf(lastEventAt, start) > 250) return
+            delay(50)
+        }
+    }
+
+    override fun captureFrame() = JarvisApp.controller(this).sendLatestFrame()
 
     private fun displayMetrics(): DisplayMetrics {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
         return metrics
-    }
-
-    override fun onDestroy() {
-        stopApprovedActions()
-        if (instance === this) instance = null
-        super.onDestroy()
     }
 
     companion object {

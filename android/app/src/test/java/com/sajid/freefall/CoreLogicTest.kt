@@ -121,3 +121,11 @@ class MiscLogicTest {
         assertTrue(AppMatcher.match("zzz", apps).isEmpty())
     }
 }
+
+class PackageRulesTest {
+    @Test fun ownScreensAreBlockedAndShortNamesDoNotOverMatch() {
+        assertTrue(SafetyPolicy.isBlockedPackage("com.sajid.freefall.debug"))
+        assertTrue(SafetyPolicy.isFinancial("com.ubl.digital"))
+        assertFalse(SafetyPolicy.isFinancial("com.example.publisher"))
+    }
+}
