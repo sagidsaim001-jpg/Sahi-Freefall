@@ -24,3 +24,7 @@ add the Gemini API key, allow the microphone and turn on SAJI JARVIS in Accessib
 | 15 | On TV, move between buttons with the remote | The selected button grows and pulses |
 | 16 | When a confirmation appears, wait for the question, then say "confirm" or "cancel" | It acts or cancels without a tap |
 | 17 | Speak one long command for about 45 seconds with short pauses | The whole command is understood; a pause over 1.5 s ends it |
+| 18 | "Screenshot lo" | A screenshot appears in the gallery |
+| 19 | "Yeh text copy karo", then paste somewhere | The same text is pasted |
+| 20 | In a WhatsApp chat, "yeh message delete karo" | Long press, then a confirmation before deleting |
+| 21 | After the app closes by itself, open Settings history | An app_closed or app_crash line gives the reason |

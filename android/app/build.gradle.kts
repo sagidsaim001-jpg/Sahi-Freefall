@@ -12,12 +12,25 @@ android {
         applicationId = "com.sajid.freefall"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
+        // Each CI build is newer than the last, so it can be installed as an update.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 3
         versionName = "1.1.0"
 
         // The initial target is the user's 32-bit ARM Android phone.
         ndk {
             abiFilters += listOf("armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        // CI supplies one permanent key from a repository secret. The file is never committed.
+        getByName("debug") {
+            System.getenv("SIGNING_KEYSTORE")?.takeIf { it.isNotBlank() }?.let {
+                storeFile = file(it)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 

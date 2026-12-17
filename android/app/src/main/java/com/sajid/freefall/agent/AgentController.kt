@@ -169,6 +169,9 @@ class AgentController(private val context: Context) {
         override fun captureFrame() = sendLatestFrame()
         override fun fieldText(element: UiElement) = service?.fieldText(element)
         override suspend fun focus(element: UiElement) = service?.focus(element) ?: false
+        override suspend fun screenshot() = service?.screenshot() ?: false
+        override fun copy(text: String) = service?.copy(text) ?: false
+        override suspend fun longPress(element: UiElement) = service?.longPress(element) ?: false
     }
 
     // ---- session ----
@@ -914,6 +917,9 @@ class AgentController(private val context: Context) {
         "get_volume" -> "Read the volume"
         "clear_text" -> "Clear text"
         "focus_next_field" -> "Next field"
+        "take_screenshot" -> "Take a screenshot"
+        "copy_text" -> "Copy text"
+        "long_press_element" -> "Press and hold ${call.args["element_id"]}"
         else -> call.name
     }
 

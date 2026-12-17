@@ -25,6 +25,7 @@ object CommandRouter {
         Regex("next tab|agla tab") to scroll("right"),
         Regex("previous tab|pichla tab") to scroll("left"),
         Regex("go back|press back|back|wapas( jao)?|wapis( jao)?|peeche (jao|chalo)|back jao|वापस( जाओ)?|واپس( جاؤ)?") to LocalCommand.Run("press_back"),
+        Regex("take (a )?screenshot|screenshot (lo|le lo|lelo|lena|nikalo)|स्क्रीनशॉट (लो|ले लो)") to LocalCommand.Run("take_screenshot"),
         Regex("go home|press home|home (jao|par jao|screen)|होम( पर)? जाओ") to LocalCommand.Run("press_home"),
     )
 

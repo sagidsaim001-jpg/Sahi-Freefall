@@ -46,6 +46,19 @@ jobs:
           echo "JAVA_HOME=$JDK_HOME" >> "$GITHUB_ENV"
           echo "$JDK_HOME/bin" >> "$GITHUB_PATH"
 
+      - name: Use the permanent signing key, when it is configured
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.SAJI_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SIGNING_KEY" ]; then
+            printf '%s' "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/saji.keystore"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/saji.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::SAJI_SIGNING_KEY is not set, so this APK cannot update an installed one."
+          fi
+
       - name: Unit and Robolectric tests
         run: gradle --no-daemon --stacktrace -p android :app:testDebugUnitTest
 

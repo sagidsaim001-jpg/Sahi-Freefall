@@ -21,6 +21,9 @@ interface DeviceControl {
     /** The text now in a field, "" when empty, or null when it cannot be read back. */
     fun fieldText(element: UiElement): String? = null
     suspend fun focus(element: UiElement): Boolean = click(element)
+    suspend fun screenshot(): Boolean = false
+    fun copy(text: String): Boolean = false
+    suspend fun longPress(element: UiElement): Boolean = false
 }
 
 /** Actions that use ordinary Android APIs and therefore work without the Accessibility service. */
@@ -73,6 +76,11 @@ class ActionExecutor(
             "open_accessible_screen" -> openScreen(call.args["screen"] as String)
             "clear_text" -> clear(call)
             "focus_next_field" -> focusNext()
+            "take_screenshot" ->
+                if (device.screenshot()) ToolResult.ok("Asked Android to take a screenshot. It is saved in the gallery.")
+                else ToolResult.fail("Android did not take the screenshot. It needs Android 9 or newer.")
+            "copy_text" -> copy(call)
+            "long_press_element" -> longPress(call)
             "launch_app" -> launch(call.args["app_name"] as String)
             else -> ToolResult.fail("Tool '${call.name}' cannot be executed here.")
         }
@@ -218,6 +226,36 @@ class ActionExecutor(
             ?: return ToolResult.fail("There is no next text field on this screen.", summary(screen))
         if (next.password) return ToolResult.fail("The next field is a password field. Please fill it yourself.")
         return act("Moved to the next field.") { device.focus(next) }
+    }
+
+    private fun copy(call: ToolCall): ToolResult {
+        val id = call.args["element_id"] as? String
+        val content = if (id == null) {
+            call.args["text"] as? String ?: return ToolResult.fail("Say which text to copy.")
+        } else {
+            val screen = read() ?: return unreadable()
+            if (SafetyPolicy.isBlockedPackage(screen.packageName) || SafetyPolicy.isFinancial(screen.packageName)) {
+                return ToolResult.fail("Blocked: copy from this screen yourself.")
+            }
+            val target = resolve(screen, id, call.args["screen_id"] as Int) ?: return stale(screen)
+            if (target.password) return ToolResult.fail("Blocked: passwords are never copied.")
+            // The full text of the field, which may be longer than the on-screen summary.
+            device.fieldText(target)?.ifEmpty { null } ?: target.label
+        }
+        if (content.isBlank()) return ToolResult.fail("There is no text to copy there.")
+        return if (device.copy(content)) ToolResult.ok("Copied.") else ToolResult.fail("Android did not accept the clipboard text.")
+    }
+
+    private suspend fun longPress(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        val target = resolve(screen, call.args["element_id"] as String, call.args["screen_id"] as Int) ?: return stale(screen)
+        if (SafetyPolicy.isBlockedPackage(screen.packageName) || target.password) {
+            return ToolResult.fail("Blocked: this must be handled by you.")
+        }
+        if (SafetyPolicy.isFinancial(screen.packageName)) {
+            approve(SafetyPolicy.Verdict.Confirm("This is a banking or payment app."), "Press and hold", screen.packageName, target.label)?.let { return it }
+        }
+        return act("Pressed and held.") { device.longPress(target) }
     }
 
     private suspend fun launch(name: String): ToolResult {

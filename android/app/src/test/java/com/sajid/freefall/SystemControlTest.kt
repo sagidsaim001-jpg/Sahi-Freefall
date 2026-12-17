@@ -147,6 +147,13 @@ class SystemActionTest {
         assertEquals(listOf(false), done)
     }
 
+    @Test fun copyingTextAndReportingAScreenshotThatFailed() {
+        assertFalse(run("take_screenshot").ok)
+        assertFalse(run("copy_text").ok)
+        assertFalse(run("copy_text", mapOf("text" to "hello")).ok)
+        assertEquals(LocalCommand.Run("take_screenshot"), CommandRouter.route("Screenshot lo"))
+    }
+
     @Test fun galleryFindsPhotos() {
         assertEquals("p", AppMatcher.match("gallery", listOf(AppInfo("Photos", "p"))).single().packageName)
     }

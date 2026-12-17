@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -300,6 +302,34 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     override suspend fun focus(element: UiElement): Boolean {
         val node = nodeFor(element) ?: return false
         return node.performAction(AccessibilityNodeInfo.ACTION_FOCUS) || click(element)
+    }
+
+    override suspend fun screenshot(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        // Keep our own indicator out of the picture.
+        overlay?.hidePointer()
+        overlay?.setPassThrough(true)
+        return try {
+            delay(300)
+            val accepted = performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            delay(900)
+            accepted
+        } finally {
+            overlay?.setPassThrough(false)
+        }
+    }
+
+    override fun copy(text: String): Boolean = runCatching {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Jarvis", text))
+    }.isSuccess
+
+    override suspend fun longPress(element: UiElement): Boolean {
+        var node = nodeFor(element) ?: return false
+        point(element.centerX, element.centerY)
+        var hops = 0
+        while (!node.isLongClickable && hops++ < 4) node = node.parent ?: break
+        if (node.isLongClickable && node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) return true
+        return gesture(Path().apply { moveTo(element.centerX.toFloat(), element.centerY.toFloat()) }, 800)
     }
 
     override suspend fun submit(element: UiElement): Boolean {

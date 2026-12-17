@@ -66,6 +66,17 @@ object Tools {
                 Param("screen_id", "INTEGER", "screen_id for element_id"),
             ),
         ),
+        ToolSpec("take_screenshot", "Take a screenshot; Android saves it to the gallery."),
+        ToolSpec(
+            "copy_text",
+            "Copy text to the clipboard: either the given text or the text of an element.",
+            listOf(
+                Param("text", "STRING", "Text to copy"),
+                Param("element_id", "STRING", "Element whose text to copy"),
+                Param("screen_id", "INTEGER", "screen_id for element_id"),
+            ),
+        ),
+        ToolSpec("long_press_element", "Press and hold an element, for example to select a chat message before deleting it.", listOf(elementId, screenId)),
         ToolSpec("focus_next_field", "Move to the next text field on the screen."),
         ToolSpec("capture_screen_frame", "Send a fresh frame of the shared screen (needs screen sharing)."),
         ToolSpec("get_task_status", "Report queued and recent actions."),
