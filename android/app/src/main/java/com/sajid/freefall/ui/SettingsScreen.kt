@@ -78,7 +78,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
                 controller.renderOverlay()
             }
             Hint(
-                if (state.screenControl) "Tap the orb to speak one request. The microphone turns off when it is done. Drag the orb to move it."
+                if (state.screenControl) "Tap the orb or Live button to give multiple commands in one session (up to 5 minutes). Say Stop or tap Stop to end it. Drag the orb to move it."
                 else "The orb appears once Accessibility is on.",
             )
         }
