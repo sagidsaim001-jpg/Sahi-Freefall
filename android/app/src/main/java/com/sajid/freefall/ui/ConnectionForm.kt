@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.sajid.freefall.agent.AgentController
 import com.sajid.freefall.ai.GeminiProtocol
 import com.sajid.freefall.ai.Network
+import com.sajid.freefall.core.ExampleKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,15 +42,18 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    fun save() {
-        if (key.isNotBlank()) {
-            controller.settings.apiKey = key
-            key = ""
-            saved = true
+    /** False when Android's Keystore refused to store the key; the field then keeps it. */
+    fun save(): Boolean {
+        var stored = true
+        if (ExampleKey.mayStore(key, saved)) {
+            stored = runCatching { controller.settings.apiKey = key }.isSuccess
+            if (stored) saved = true
         }
+        if (stored) key = ""
         controller.settings.model = model
         controller.endSession()
         onSaved()
+        return stored
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -71,7 +76,7 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
                     testing = false
                 }
             }) { Text("Save and test") }
-            OutlinedButton(onClick = { save(); result = "Saved." }) { Text("Save") }
+            OutlinedButton(onClick = { result = if (save()) "Saved." else "Could not save the key." }) { Text("Save") }
             if (models.isNotEmpty()) {
                 OutlinedButton(onClick = { menu = true }) { Text("Models") }
                 DropdownMenu(menu, { menu = false }) {
@@ -79,6 +84,16 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
                 }
             }
         }
+        // One tap fills in and saves the example, but never over a key that is already saved.
+        TextButton(onClick = {
+            result = if (saved) {
+                "Example not added, so your saved key is kept. To try it, use Clear saved configuration first."
+            } else {
+                key = ExampleKey.VALUE
+                model = GeminiProtocol.DEFAULT_MODEL
+                if (save()) "Example key added and saved. It is not a real key, so it will not connect." else "Example filled in, but it could not be saved."
+            }
+        }) { Text("Add example") }
         if (result.isNotEmpty()) Text(result, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
         Text(
             "The key is encrypted with Android Keystore. A key kept on a phone can still be extracted by a determined " +

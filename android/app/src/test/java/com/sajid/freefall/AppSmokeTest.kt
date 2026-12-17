@@ -36,6 +36,8 @@ class AppSmokeTest {
         rule.onNodeWithText("Screen sharing").assertExists()
         press("Continue")
         rule.onNodeWithText("Live model ID").assertExists()
+        press("Add example")
+        rule.onNodeWithText("Example ", substring = true).assertExists()
         press("Launch Jarvis")
         rule.onNodeWithText("Ready when you are.").assertExists()
         rule.onNodeWithText("Stop").assertExists()

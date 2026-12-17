@@ -125,3 +125,12 @@ class RemoteKeyTest {
         assertFalse(RemoteKey(0, 240).matches(0, 241))
     }
 }
+
+class ExampleKeyTest {
+    @Test fun theExampleNeverReplacesASavedKey() {
+        assertTrue(ExampleKey.mayStore(ExampleKey.VALUE, hasSavedKey = false))
+        assertFalse(ExampleKey.mayStore(ExampleKey.VALUE, hasSavedKey = true))
+        assertTrue(ExampleKey.mayStore("another-key", hasSavedKey = true))
+        assertFalse(ExampleKey.mayStore("  ", hasSavedKey = false))
+    }
+}
