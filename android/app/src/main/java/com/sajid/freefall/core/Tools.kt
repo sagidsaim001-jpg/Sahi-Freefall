@@ -26,6 +26,8 @@ object Tools {
 
     private val elementId = Param("element_id", "STRING", "Element id such as e12 from the latest screen summary", true)
     private val screenId = Param("screen_id", "INTEGER", "screen_id of the summary the element came from", true)
+    private val x = Param("x", "INTEGER", "Horizontal screen position, 0..1000", true)
+    private val y = Param("y", "INTEGER", "Vertical screen position, 0..1000", true)
 
     val all: List<ToolSpec> = listOf(
         ToolSpec("launch_app", "Open an installed app by its visible name.", listOf(Param("app_name", "STRING", "App name, e.g. YouTube", true))),
@@ -37,6 +39,12 @@ object Tools {
             "Last resort when no element matches: tap a point seen in the screen video. x and y run 0 to 1000 across the screen.",
             listOf(Param("x", "INTEGER", "0..1000", true), Param("y", "INTEGER", "0..1000", true), screenId),
         ),
+        ToolSpec("move_pointer", "Show and move a non-interactive visual cursor. Coordinates are 0..1000 across the current screen.", listOf(x, y)),
+        ToolSpec("click_pointer", "Tap, double-tap, or long-press at a screen point. This uses Android touch gestures, not a hardware mouse.", listOf(x, y, Param("button", "STRING", "left, double, or right (right is approximated by long-press)", true, listOf("left", "double", "right")))),
+        ToolSpec("drag_pointer", "Drag from one screen point to another using an Android accessibility gesture.", listOf(Param("from_x", "INTEGER", "0..1000", true), Param("from_y", "INTEGER", "0..1000", true), Param("to_x", "INTEGER", "0..1000", true), Param("to_y", "INTEGER", "0..1000", true))),
+        ToolSpec("draw_annotation", "Draw a temporary visible line annotation over the screen. This does not change the underlying app.", listOf(Param("x1", "INTEGER", "0..1000", true), Param("y1", "INTEGER", "0..1000", true), Param("x2", "INTEGER", "0..1000", true), Param("y2", "INTEGER", "0..1000", true), Param("color", "STRING", "Annotation color", options = listOf("yellow", "red", "green", "blue", "white")))),
+        ToolSpec("clear_annotations", "Remove SAiM's temporary screen annotations."),
+        ToolSpec("press_key", "Use a supported Android accessibility keyboard action. Supported: back, home, tab, enter, select_all, copy, cut, paste.", listOf(Param("key", "STRING", "Supported key/action", true, listOf("back", "home", "tab", "enter", "select_all", "copy", "cut", "paste")))),
         ToolSpec("scroll_screen", "Scroll to see more content in a direction. down shows what is below.", listOf(Param("direction", "STRING", "Direction", true, DIRECTIONS))),
         ToolSpec(
             "type_text",
