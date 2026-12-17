@@ -110,3 +110,34 @@ jobs:
           name: test-reports
           path: android/app/build/reports
           if-no-files-found: ignore
+
+  release:
+    name: Publish the APK on the Releases page
+    needs: build
+    if: github.ref == 'refs/heads/feature/saji-jarvis-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n saji-jarvis-arm32-apk -D out
+          (cd out && sha256sum -c app-debug.apk.sha256)
+          APK="SAJI-JARVIS-$GITHUB_RUN_NUMBER.apk"
+          mv out/app-debug.apk "out/$APK"
+          TAG="saji-jarvis-$GITHUB_RUN_NUMBER"
+          # A re-run of the same build replaces the file instead of failing.
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/$APK" -R "$GITHUB_REPOSITORY" --clobber
+          else
+            # Pre-release, so it never becomes the "latest" release of the desktop app.
+            gh release create "$TAG" "out/$APK" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "SAJI JARVIS build $GITHUB_RUN_NUMBER" \
+              --notes "Android ARM32 APK. SHA-256: $(sha256sum "out/$APK" | cut -d' ' -f1)"
+          fi
