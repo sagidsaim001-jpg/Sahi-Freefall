@@ -9,7 +9,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -119,21 +118,16 @@ fun ConnectionForm(controller: AgentController, onSaved: () -> Unit = {}) {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         commandExamples.forEach { command ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = MaterialTheme.shapes.medium,
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(command, modifier = Modifier.weight(1f).then(Modifier), style = MaterialTheme.typography.bodyMedium)
-                                    TextButton(onClick = {
-                                        clipboard.setText(AnnotatedString(command))
-                                        copiedCommand = command
-                                        result = "Copied: $command"
-                                    }) { Text("📋 Copy") }
-                                }
+                                Text(command, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = {
+                                    clipboard.setText(AnnotatedString(command))
+                                    copiedCommand = command
+                                    result = "Copied: $command"
+                                }) { Text("📋 Copy") }
                             }
                         }
                     }
