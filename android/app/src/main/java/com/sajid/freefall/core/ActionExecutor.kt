@@ -30,6 +30,7 @@ interface DeviceControl {
     fun drawAnnotation(x1: Int, y1: Int, x2: Int, y2: Int, color: String): Boolean = false
     fun clearAnnotations(): Boolean = false
     fun pressKey(key: String): Boolean = false
+    fun pressShortcut(shortcut: String): Boolean = false
 }
 
 /** Actions that use ordinary Android APIs and therefore work without the Accessibility service. */
@@ -106,6 +107,7 @@ class ActionExecutor(
             "draw_annotation" -> drawAnnotation(call)
             "clear_annotations" -> if (device.clearAnnotations()) ToolResult.ok("Annotations cleared.") else ToolResult.fail("Could not clear annotations.")
             "press_key" -> pressKey(call)
+            "press_shortcut" -> pressShortcut(call)
             "launch_app" -> launch(call.args["app_name"] as String)
             else -> ToolResult.fail("Tool '${call.name}' cannot be executed here.")
         }
@@ -169,6 +171,21 @@ class ActionExecutor(
         }
         if (key == "tab") return focusNext()
         return act("Keyboard action '" + key + "' completed.") { device.pressKey(key) }
+    }
+
+    private fun pressShortcut(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        val shortcut = call.args["shortcut"] as String
+        if (SafetyPolicy.isBlockedPackage(screen.packageName)) return ToolResult.fail("Blocked: this screen must be handled by you.")
+        if (screen.elements.any { it.focused && it.password }) return ToolResult.fail("Blocked: keyboard shortcuts are disabled while a password field is focused.")
+        if (SafetyPolicy.isFinancial(screen.packageName) && shortcut in setOf("copy", "cut", "paste", "save"))
+            return ToolResult.fail("Blocked: clipboard and save shortcuts are disabled in banking and payment apps.")
+        if (shortcut in setOf("copy", "cut", "paste", "save", "undo", "redo")) {
+            approve(SafetyPolicy.Verdict.Confirm("Shortcut '$shortcut' can copy or change editor content."),
+                "Keyboard shortcut", screen.packageName, shortcut)?.let { return it }
+        }
+        return if (device.pressShortcut(shortcut)) ToolResult.ok("Shortcut '$shortcut' sent to the focused editor.")
+        else ToolResult.fail("SAiM Keyboard is not selected or the current app has no active text editor.")
     }
 
     private fun unreadable() = ToolResult.fail("The current screen cannot be read.")
