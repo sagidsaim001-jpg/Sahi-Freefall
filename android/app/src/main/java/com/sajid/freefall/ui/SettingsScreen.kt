@@ -151,9 +151,9 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
                 Text(if (state.screenOn) "Stop screen sharing" else "Start screen sharing")
             }
             Toggle("Live Vision: continuously send fresh screen frames", s.continuousScreen, refresh) { s.continuousScreen = it }
-            Text("Frame interval: ${interval} ms (4 FPS max)", fontSize = 13.sp)
-            Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 250f..2000f, steps = 6, onValueChangeFinished = { s.frameIntervalMs = interval })
-            Hint("Fast streaming uses more mobile data, battery and Gemini tokens. Screen sharing still requires your explicit Android approval.")
+            Text("Frame interval: ${interval} ms (Gemini Live limit: 1 FPS)", fontSize = 13.sp)
+            Slider(interval.toFloat(), { interval = it.toInt() }, valueRange = 1000f..5000f, steps = 3, onValueChangeFinished = { s.frameIntervalMs = interval })
+            Hint("Gemini Live receives discrete JPEG frames at 1 FPS. Faster H.264/WebRTC screen transport needs a separate receiver/signaling backend. Screen sharing always requires Android's consent.")
             Toggle("Privacy mode: never upload password or banking screens (needs Accessibility)", s.privacyMode, refresh) { s.privacyMode = it }
         }
 
