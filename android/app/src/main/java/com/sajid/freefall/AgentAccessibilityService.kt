@@ -264,6 +264,9 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
         return ok
     }
 
+    override fun pressShortcut(shortcut: String): Boolean =
+        SaimKeyboardService.sendShortcut(shortcut)
+
     @SuppressLint("NewApi")
     override fun pressKey(key: String): Boolean {
         if (!isReady()) return false
