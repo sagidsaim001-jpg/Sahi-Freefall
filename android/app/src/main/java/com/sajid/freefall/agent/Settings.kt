@@ -47,8 +47,8 @@ class Settings(private val context: Context) {
         set(v) = put("privacy_mode", v)
     /** Live Vision frame cadence. 500 ms = about 2 frames/second; bounded for ARM32 devices. */
     var frameIntervalMs: Int
-        get() = prefs.getInt("frame_interval", 500).coerceIn(250, 5000)
-        set(v) = prefs.edit().putInt("frame_interval", v.coerceIn(250, 5000)).apply()
+        get() = prefs.getInt("frame_interval", 1000).coerceIn(1000, 5000)
+        set(v) = prefs.edit().putInt("frame_interval", v.coerceIn(1000, 5000)).apply()
     var continuousScreen: Boolean
         get() = prefs.getBoolean("continuous_screen", true)
         set(v) = put("continuous_screen", v)
