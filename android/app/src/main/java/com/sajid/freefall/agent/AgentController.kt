@@ -256,11 +256,13 @@ class AgentController(private val context: Context) {
                     delay(1_000)
                     val now = SystemClock.uptimeMillis()
                     if (speaking || prompter.speaking || confirmation != null || queue.isBusy || routeJob?.isActive == true) idle.active(now)
-                    else if (idle.expired(now)) endSession()
+                    else if (!settings.persistentVoiceMode && idle.expired(now)) endSession()
                 }
             }
-            delay(LIVE_SESSION_MS)
-            if (liveMode) endSession()
+            if (!settings.persistentVoiceMode) {
+                delay(LIVE_SESSION_MS)
+                if (liveMode) endSession()
+            }
         }
         if (!offline && !ensureSession()) {
             micWanted = false
@@ -560,7 +562,13 @@ class AgentController(private val context: Context) {
     }
 
     fun onScreenOff() {
-        if (_state.value.interaction || liveMode) endSession()
+        if (settings.persistentVoiceMode && liveMode) {
+            // Keep the user-started mic session alive, but stop all screen capture when locked.
+            stopScreen()
+            refresh("Persistent voice active · screen sharing paused while locked.")
+        } else if (_state.value.interaction || liveMode || _state.value.screenOn) {
+            endSession()
+        }
     }
 
     /** Keys from the Accessibility filter. True means the key is SAiM's and stops here. */
