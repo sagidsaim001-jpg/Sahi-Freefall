@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.widget.Toast
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.sajid.freefall.ui.JarvisRoot
@@ -13,7 +14,14 @@ import com.sajid.freefall.ui.JarvisRoot
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_START_VOICE = "com.sajid.freefall.START_VOICE"
-        private const val VOICE_START_PERMISSION = 91
+    }
+
+    private val micPermissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            JarvisApp.controller(this).startVoice()
+        } else {
+            Toast.makeText(this, "SAiM microphone permission was not granted.", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,17 +49,7 @@ class MainActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             JarvisApp.controller(this).startVoice()
         } else {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), VOICE_START_PERMISSION)
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != VOICE_START_PERMISSION) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            JarvisApp.controller(this).startVoice()
-        } else {
-            Toast.makeText(this, "SAiM microphone permission was not granted.", Toast.LENGTH_LONG).show()
+            micPermissionRequest.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
