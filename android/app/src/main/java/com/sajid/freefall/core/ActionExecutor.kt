@@ -173,7 +173,7 @@ class ActionExecutor(
         return act("Keyboard action '" + key + "' completed.") { device.pressKey(key) }
     }
 
-    private fun pressShortcut(call: ToolCall): ToolResult {
+    private suspend fun pressShortcut(call: ToolCall): ToolResult {
         val screen = read() ?: return unreadable()
         val shortcut = call.args["shortcut"] as String
         if (SafetyPolicy.isBlockedPackage(screen.packageName)) return ToolResult.fail("Blocked: this screen must be handled by you.")
