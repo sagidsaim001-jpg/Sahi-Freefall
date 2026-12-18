@@ -9,6 +9,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import android.view.inputmethod.InputMethodManager
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -90,6 +91,21 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
                 Button({ controller.submitText(typed); typed = "" }, enabled = typed.isNotBlank()) { Text("Send") }
                 QuickControls(controller)
             }
+        }
+
+        Section("Background voice") {
+            Toggle("Persistent Voice Mode (continue voice after screen locks)", s.persistentVoiceMode, refresh) { s.persistentVoiceMode = it }
+            Hint("When enabled, a session you started can keep listening with Android's foreground notification. Screen sharing is automatically stopped when the display locks. Stop SAiM manually to end the session. Android may still stop background services.")
+        }
+
+        Section("Keyboard shortcuts") {
+            OutlinedButton(onClick = {
+                context.startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }) { Text("Enable SAiM Keyboard in Android settings") }
+            OutlinedButton(onClick = {
+                (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+            }) { Text("Select SAiM Keyboard") }
+            Hint("Advanced shortcuts work only in a focused text editor while SAiM Keyboard is enabled and selected. Not every app supports every shortcut.")
         }
 
         Section("Quick access") {
