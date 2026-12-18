@@ -27,7 +27,7 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Screen sharing for as long as the user keeps it on, with a persistent notification.
- * Frames are scaled, rate-limited, privacy-filtered and kept in memory only. Live Vision can send at up to 4 FPS.
+ * Frames are scaled, rate-limited, privacy-filtered and kept in memory only. Gemini Live video input is limited to one JPEG frame per second.
  */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
