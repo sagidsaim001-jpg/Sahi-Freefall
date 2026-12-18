@@ -174,6 +174,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             Toggle("Remember successful task patterns on this device", s.learningEnabled, refresh) { s.learningEnabled = it }
             Hint("SAiM saves short, screened request labels and safe tool names only. It does not save typed text, screen contents, passwords or action arguments. Similar future requests can use these notes as hints, but SAiM must inspect the current screen and follow normal confirmations. This is local memory, not AI model training.")
             Hint("Saved workflow patterns: ${controller.learning.count()}")
+            Hint("Apne lafz sikhayein: bolein \"yt ka matlab youtube\". Sikhe hue lafz: ${controller.shortcuts.all.entries.joinToString { "${it.key}=${it.value}" }.ifEmpty { "koi nahi" }}")
             OutlinedButton({ controller.clearLearning(); refresh++; note = "Learning memory cleared." }) { Text("Clear learning memory") }
         }
 

@@ -87,6 +87,7 @@ class AgentController(private val context: Context) {
     val settings = Settings(context)
     val log = TaskLog(context)
     val learning = WorkflowMemory(context)
+    val shortcuts = ShortcutStore(context).book
     val metrics = LatencyTracker()
 
     private val main = Handler(Looper.getMainLooper())
@@ -428,7 +429,8 @@ class AgentController(private val context: Context) {
         }
         tracker?.request(now)
         _state.update { it.copy(transcript = text, reply = "", error = null) }
-        when (val intent = OfflineBrain.interpret(alternatives, ::facts)) {
+        if (settings.learningEnabled && alternatives.any { teachShortcut(it) }) return
+        when (val intent = OfflineBrain.interpret(alternatives.map(shortcuts::apply), ::facts)) {
             is OfflineIntent.Answer -> say(intent.text)
             OfflineIntent.Unsupported -> say(OfflineBrain.CANNOT)
             is OfflineIntent.Act -> when (val command = intent.command) {
@@ -666,7 +668,8 @@ class AgentController(private val context: Context) {
             return
         }
         markSpeechEnd(SystemClock.uptimeMillis())
-        val command = if (settings.instantCommands) CommandRouter.route(text) else null
+        if (settings.learningEnabled && teachShortcut(text)) return
+        val command = if (settings.instantCommands) CommandRouter.route(shortcuts.apply(text)) else null
         if (command != null && (command !is LocalCommand.Run || canRunLocally(command))) {
             runLocal(command)
             return
@@ -676,7 +679,7 @@ class AgentController(private val context: Context) {
         setOrb(OrbState.THINKING)
         refresh("Understanding your request…")
         val memoryHint = if (settings.learningEnabled) learning.hints(text) else ""
-        val message = if (memoryHint.isEmpty()) text else "$text\\n\\n$memoryHint"
+        val message = if (memoryHint.isEmpty()) text else "$text\n\n$memoryHint"
         if (session?.send(GeminiProtocol.text(message)) != true) pendingText = message
     }
 
@@ -829,7 +832,8 @@ class AgentController(private val context: Context) {
             hearVideo(true)
             return
         }
-        val command = CommandRouter.route(utterance)
+        if (settings.learningEnabled && teachShortcut(utterance)) return
+        val command = CommandRouter.route(shortcuts.apply(utterance))
         routeJob?.cancel()
         when {
             // Stop and pause act on the words themselves, before the model answers.
@@ -1134,7 +1138,21 @@ class AgentController(private val context: Context) {
         }
     }
 
-    fun clearLearning() = learning.clear()
+    fun clearLearning() { learning.clear(); shortcuts.clear() }
+
+    /** "yt ka matlab youtube": remembered here, no model involved. True when the sentence was a lesson. */
+    private fun teachShortcut(text: String): Boolean {
+        val reply = when (val r = shortcuts.teach(text)) {
+            null -> return false
+            is ShortcutBook.Taught.Saved -> "Yaad rakh liya: ${r.from} matlab ${r.to}."
+            is ShortcutBook.Taught.Refused -> r.reason
+        }
+        routeJob?.cancel()
+        utterance = ""
+        _state.update { it.copy(reply = reply) }
+        scope.launch { if (settings.voiceReplies) prompter.say(reply) }
+        return true
+    }
 
     fun clearHistory() {
         log.clear()
