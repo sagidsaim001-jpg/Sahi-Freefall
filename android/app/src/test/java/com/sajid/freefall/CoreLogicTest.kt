@@ -26,6 +26,12 @@ class ActionValidatorTest {
         val v = ActionValidator.validate(ToolCall("1", "tap_element", mapOf("element_id" to "e1", "screen_id" to 3.0, "confirmed" to true)))
         assertEquals(mapOf("element_id" to "e1", "screen_id" to 3), (v as ActionValidator.Result.Valid).call.args)
     }
+
+    @Test fun acceptsSupportedEditorShortcutsAndRejectsUnknownOnes() {
+        val valid = ActionValidator.validate(ToolCall("2", "press_shortcut", mapOf("shortcut" to "undo")))
+        assertEquals(mapOf("shortcut" to "undo"), (valid as ActionValidator.Result.Valid).call.args)
+        invalid("press_shortcut", mapOf("shortcut" to "launch_shell"))
+    }
 }
 
 class SafetyPolicyTest {
