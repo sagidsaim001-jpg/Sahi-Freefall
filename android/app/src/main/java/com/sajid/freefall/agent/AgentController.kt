@@ -192,6 +192,7 @@ class AgentController(private val context: Context) {
             service?.drawAnnotation(x1, y1, x2, y2, color) ?: false
         override fun clearAnnotations() = service?.clearAnnotations() ?: false
         override fun pressKey(key: String) = service?.pressKey(key) ?: false
+        override fun pressShortcut(shortcut: String) = service?.pressShortcut(shortcut) ?: false
     }
 
     // ---- session ----
@@ -1210,6 +1211,7 @@ class AgentController(private val context: Context) {
         "draw_annotation" -> "Draw screen annotation"
         "clear_annotations" -> "Clear screen annotations"
         "press_key" -> "Keyboard ${call.args["key"]}"
+        "press_shortcut" -> "Shortcut ${call.args["shortcut"]}"
         else -> call.name
     }
 
