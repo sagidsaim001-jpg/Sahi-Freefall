@@ -61,6 +61,10 @@ class Settings(private val context: Context) {
     var ecoAnimations: Boolean
         get() = prefs.getBoolean("eco_animations", lowRam)
         set(v) = put("eco_animations", v)
+    var persistentVoiceMode: Boolean
+        get() = prefs.getBoolean("persistent_voice_mode", false)
+        set(v) = put("persistent_voice_mode", v)
+
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", false)
         set(v) = put("onboarded", v)
