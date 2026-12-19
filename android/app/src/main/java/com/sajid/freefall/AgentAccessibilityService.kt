@@ -480,7 +480,7 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || rootInActiveWindow == null || hasPasswordField()) return null
         return suspendCancellableCoroutine { continuation ->
             try {
-                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback() {
+                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         val buffer = screenshot.hardwareBuffer
                         val jpeg = try {
