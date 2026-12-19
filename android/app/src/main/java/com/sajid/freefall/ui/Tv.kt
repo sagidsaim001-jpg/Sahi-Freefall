@@ -210,6 +210,8 @@ fun TvSettings(controller: AgentController) {
         }
     }
 
+    Line("Remote ka voice (mic) button: SAiM ko default assistant bana dein, phir wo button seedha SAiM ka mic kholega.")
+    TvButton("Assistant app chunein") { openAssistantSettings(context) }
     Setting("Remote shortcut", remote.enabled) { controller.remote.setEnabled(it) }
     TvQuickControls(controller)
     Setting("Show floating orb", orb) {

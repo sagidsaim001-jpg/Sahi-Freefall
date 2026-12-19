@@ -56,3 +56,15 @@ fun rememberScreenRequest(onResult: (Boolean) -> Unit): () -> Unit {
     }
     return { launcher.launch(context.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }
 }
+
+/** Opens Android's screen for choosing the default assistant, where SAiM can be picked. */
+fun openAssistantSettings(context: android.content.Context) {
+    val intents = listOf(
+        android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS),
+        android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+        android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
+    )
+    for (intent in intents) {
+        if (runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+}

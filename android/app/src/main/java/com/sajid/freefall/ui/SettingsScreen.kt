@@ -151,6 +151,11 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             Hint("Advanced shortcuts work only in a focused text editor while SAiM Keyboard is enabled and selected. Not every app supports every shortcut.")
         }
 
+        if (cat == Cat.ASSISTANT) Section("Default assistant") {
+            OutlinedButton(onClick = { openAssistantSettings(context) }) { Text("Choose SAiM as the assistant app") }
+            Hint("After this, the assistant button or gesture (TV remote voice button, phone power-button or corner swipe) opens SAiM's microphone.")
+        }
+
         if (cat == Cat.ASSISTANT) Section("Quick access") {
             OutlinedButton(onClick = { requestSaimQuickTile(context) }) {
                 Text("Add SAiM to Quick Settings")
