@@ -12,6 +12,8 @@ class AppMatcherTest {
         AppInfo("Netflix", "com.netflix.ninja"),
         AppInfo("Google Play Store", "com.android.vending"),
         AppInfo("Chrome", "com.android.chrome"),
+        AppInfo("Claude", "com.anthropic.claude"),
+        AppInfo("MX Player", "com.mxtech.videoplayer.ad"),
     )
 
     @Test fun youtubeMatchesTvLauncherLabel() {
@@ -28,6 +30,14 @@ class AppMatcherTest {
 
     @Test fun browserAliasMatchesChrome() {
         assertEquals("com.android.chrome", AppMatcher.match("browser", apps).first().packageName)
+    }
+
+    @Test fun phoneticNameMatchesClaudeFromCloud() {
+        assertEquals("com.anthropic.claude", AppMatcher.match("cloud", apps).single().packageName)
+    }
+
+    @Test fun spacedMxPlayerNameMatches() {
+        assertEquals("com.mxtech.videoplayer.ad", AppMatcher.match("max player", apps).single().packageName)
     }
 
     @Test fun unknownAppDoesNotPickAnUnrelatedApp() {
