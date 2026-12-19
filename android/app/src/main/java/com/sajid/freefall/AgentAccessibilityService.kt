@@ -243,6 +243,13 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
         return true
     }
 
+    override suspend fun doubleTapAt(x: Int, y: Int): Boolean {
+        overlay?.moveCursor(x, y)
+        if (!tap(x, y)) return false
+        delay(70)
+        return tap(x, y)
+    }
+
     override suspend fun longPressAt(x: Int, y: Int): Boolean {
         val metrics = displayMetrics()
         if (x !in 1 until metrics.widthPixels || y !in 1 until metrics.heightPixels) return false

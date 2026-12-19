@@ -1254,6 +1254,7 @@ class AgentController(private val context: Context) {
         "long_press_element" -> "Press and hold ${call.args["element_id"]}"
         "move_pointer" -> "Move pointer"
         "click_pointer" -> "Pointer click"
+        "seek_video" -> "Skip video ${call.args["direction"]}"
         "drag_pointer" -> "Drag pointer"
         "draw_annotation" -> "Draw screen annotation"
         "clear_annotations" -> "Clear screen annotations"

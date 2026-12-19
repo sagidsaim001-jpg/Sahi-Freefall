@@ -39,6 +39,10 @@ object Tools {
             "Last resort when no element matches: tap a point seen in the screen video. x and y run 0 to 1000 across the screen.",
             listOf(Param("x", "INTEGER", "0..1000", true), Param("y", "INTEGER", "0..1000", true), screenId),
         ),
+        ToolSpec(
+            "seek_video", "Skip the playing video forward or back, 10 seconds per step, by double-tapping the player. Use for 'aage karo', 'peeche karo', '10 second forward'.",
+            listOf(Param("direction", "STRING", "forward or back", true, listOf("forward", "back")), Param("seconds", "INTEGER", "How many seconds, 5..60, default 10")),
+        ),
         ToolSpec("move_pointer", "Show and move a non-interactive visual cursor. Coordinates are 0..1000 across the current screen.", listOf(x, y)),
         ToolSpec("click_pointer", "Tap, double-tap, or long-press at a screen point. This uses Android touch gestures, not a hardware mouse.", listOf(x, y, Param("button", "STRING", "left, double, or right (right is approximated by long-press)", true, listOf("left", "double", "right")))),
         ToolSpec("drag_pointer", "Drag from one screen point to another using an Android accessibility gesture.", listOf(Param("from_x", "INTEGER", "0..1000", true), Param("from_y", "INTEGER", "0..1000", true), Param("to_x", "INTEGER", "0..1000", true), Param("to_y", "INTEGER", "0..1000", true))),

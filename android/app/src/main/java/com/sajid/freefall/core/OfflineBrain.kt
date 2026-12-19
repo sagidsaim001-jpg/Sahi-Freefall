@@ -187,6 +187,7 @@ object OfflineBrain {
             "type_text" -> "Likh diya."
             "take_screenshot" -> "Screenshot le liya."
             "media_control" -> "Media player ko command bhej di."
+            "seek_video" -> if (args["direction"] == "forward") "Video aage kar di." else "Video peeche kar di."
             "set_torch" -> if (args["state"] == "on") "Torch on kar di." else "Torch off kar di."
             "set_brightness" -> "Brightness badal di."
             "set_timer" -> "Timer laga diya."

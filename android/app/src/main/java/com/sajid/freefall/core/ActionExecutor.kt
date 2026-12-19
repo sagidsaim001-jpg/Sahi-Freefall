@@ -25,6 +25,8 @@ interface DeviceControl {
     fun copy(text: String): Boolean = false
     suspend fun longPress(element: UiElement): Boolean = false
     suspend fun longPressAt(x: Int, y: Int): Boolean = false
+    /** Two quick taps in a row, fast enough for a video player to treat them as a double-tap. */
+    suspend fun doubleTapAt(x: Int, y: Int): Boolean = false
     suspend fun drag(fromX: Int, fromY: Int, toX: Int, toY: Int): Boolean = false
     fun movePointer(x: Int, y: Int): Boolean = false
     fun drawAnnotation(x1: Int, y1: Int, x2: Int, y2: Int, color: String): Boolean = false
@@ -106,6 +108,7 @@ class ActionExecutor(
             "drag_pointer" -> dragPointer(call)
             "draw_annotation" -> drawAnnotation(call)
             "clear_annotations" -> if (device.clearAnnotations()) ToolResult.ok("Annotations cleared.") else ToolResult.fail("Could not clear annotations.")
+            "seek_video" -> seekVideo(call)
             "press_key" -> pressKey(call)
             "press_shortcut" -> pressShortcut(call)
             "launch_app" -> launch(call.args["app_name"] as String)
@@ -135,6 +138,33 @@ class ActionExecutor(
                 "double" -> device.tapAt(x, y) && device.tapAt(x, y)
                 else -> device.tapAt(x, y)
             }
+        }
+    }
+
+    /**
+     * Skips a video forward or back by double-tapping its right or left side, which is how YouTube and most
+     * players do it (10 seconds per double-tap). Android cannot report whether the player really moved.
+     */
+    private suspend fun seekVideo(call: ToolCall): ToolResult {
+        val screen = read() ?: return unreadable()
+        if (SafetyPolicy.isBlockedPackage(screen.packageName) || SafetyPolicy.isFinancial(screen.packageName))
+            return ToolResult.fail("Blocked: this screen must be handled by you.")
+        val forward = call.args["direction"] == "forward"
+        val seconds = ((call.args["seconds"] as? Int) ?: 10).coerceIn(5, 60)
+        val taps = (seconds + 9) / 10
+        val x = if (forward) screen.width * 82 / 100 else screen.width * 18 / 100
+        // Full-screen video fills the screen; in portrait the player sits near the top.
+        val y = if (screen.width > screen.height) screen.height / 2 else screen.height * 20 / 100
+        val word = if (forward) "forward" else "back"
+        return act("Double-tapped the video $taps time(s) to skip about ${taps * 10} seconds $word. The player decides whether it moved.") {
+            var ok = true
+            repeat(taps) { i ->
+                if (ok) {
+                    ok = device.doubleTapAt(x, y)
+                    if (i < taps - 1) kotlinx.coroutines.delay(150)
+                }
+            }
+            ok
         }
     }
 
