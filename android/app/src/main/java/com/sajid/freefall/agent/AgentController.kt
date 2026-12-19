@@ -110,6 +110,8 @@ class AgentController(private val context: Context) {
     private var micWanted = false
     @Volatile private var latestFrame: ByteArray? = null
     private var screenService: ScreenCaptureService? = null
+    /** Accessibility screenshots stream to Gemini Live just like Skydive; MediaProjection remains an optional fallback. */
+    private var liveFrameJob: Job? = null
     private var pendingText: String? = null
     private var pressSeen = false
     private var ranAction = false
@@ -670,6 +672,8 @@ class AgentController(private val context: Context) {
     }
 
     fun endSession() {
+        liveFrameJob?.cancel()
+        liveFrameJob = null
         ticker?.cancel()
         liveTimeout?.cancel()
         liveMode = false
@@ -707,12 +711,17 @@ class AgentController(private val context: Context) {
                 pendingText = null
                 latestFrame = null
                 refresh(if (mic != null) "Listening…" else "Connected.")
+                startLiveFramePump()
             }
             is ConnectionState.Reconnecting -> {
+                liveFrameJob?.cancel()
+                liveFrameJob = null
                 player?.flush()
                 refresh("Reconnecting (${connection.attempt})…")
             }
             is ConnectionState.Failed -> {
+                liveFrameJob?.cancel()
+                liveFrameJob = null
                 // The network has already gone: change over now instead of showing an error.
                 if (!network.hasNetwork()) {
                     onConnectivity(false)
@@ -725,7 +734,11 @@ class AgentController(private val context: Context) {
                 fail(message)
             }
             ConnectionState.Connecting -> refresh("Connecting…")
-            ConnectionState.Disconnected -> refresh("Disconnected.")
+            ConnectionState.Disconnected -> {
+                liveFrameJob?.cancel()
+                liveFrameJob = null
+                refresh("Disconnected.")
+            }
         }
     }
 
@@ -1192,6 +1205,35 @@ class AgentController(private val context: Context) {
         main.post { fail(message) }
     }
 
+    /**
+     * Streams the current display to Gemini Live using the same Accessibility screenshot
+     * path as Skydive Android. The existing MediaProjection service still works when enabled.
+     */
+    private fun startLiveFramePump() {
+        if (!liveMode && tracker == null && !micWanted) return
+        if (liveFrameJob?.isActive == true) return
+        liveFrameJob = scope.launch {
+            while (
+                session != null &&
+                _state.value.connection == ConnectionState.Connected &&
+                (liveMode || tracker != null || micWanted)
+            ) {
+                if (screenService == null) {
+                    val service = AgentAccessibilityService.instance
+                    if (service != null && !isPrivateScreen()) {
+                        val frame = service.captureLiveFrame()
+                        if (frame != null && session != null && _state.value.connection == ConnectionState.Connected) {
+                            latestFrame = frame
+                            session?.send(GeminiProtocol.video(frame))
+                        }
+                    }
+                }
+                delay(1_100)
+            }
+            liveFrameJob = null
+        }
+    }
+
     /** Called on the capture thread with a new, visibly different frame. */
     fun onFrame(jpeg: ByteArray) {
         main.post {
@@ -1207,8 +1249,9 @@ class AgentController(private val context: Context) {
 
     /** With privacy mode on, password entry and banking screens are never uploaded. */
     private fun isPrivateScreen(): Boolean {
-        if (!settings.privacyMode) return false
         val service = AgentAccessibilityService.instance ?: return false
+        if (service.hasPasswordField()) return true
+        if (!settings.privacyMode) return false
         val root = service.rootInActiveWindow ?: return false
         val pkg = root.packageName?.toString().orEmpty()
         if (pkg == context.packageName) return true
