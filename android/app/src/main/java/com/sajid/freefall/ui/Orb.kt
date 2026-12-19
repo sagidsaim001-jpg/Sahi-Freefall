@@ -1,7 +1,11 @@
 package com.sajid.freefall.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,6 +65,12 @@ fun JarvisOrb(state: OrbState, level: () -> Float, eco: Boolean, modifier: Modif
     val loud by animateFloatAsState(
         if (state == OrbState.LISTENING || state == OrbState.SPEAKING) 1f else 0f, tween(300), label = "loud",
     )
+    // Every change of state gives the sphere a small springy pop.
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(state) {
+        pop.snapTo(1.14f)
+        pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+    }
     val particles = remember(eco) {
         val r = Random(7)
         List(if (eco) 18 else 56) { Particle(1.05f + r.nextFloat() * 0.55f, r.nextFloat(), r.nextFloat(), 1 + r.nextInt(3)) }
@@ -69,7 +79,7 @@ fun JarvisOrb(state: OrbState, level: () -> Float, eco: Boolean, modifier: Modif
     Canvas(modifier.testTag("orb").semantics { contentDescription = "SAiM is ${state.name.lowercase()}" }) {
         val volume = (level() * 7f).coerceIn(0f, 1f) * loud
         val center = Offset(size.width / 2, size.height / 2)
-        val core = size.minDimension * 0.24f * (1f + 0.05f * breath + 0.18f * volume)
+        val core = size.minDimension * 0.24f * (1f + 0.05f * breath + 0.18f * volume) * pop.value
         val tau = (2 * PI).toFloat()
 
         drawCircle(

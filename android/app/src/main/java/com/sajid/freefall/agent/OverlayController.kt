@@ -117,6 +117,10 @@ class OverlayController(private val service: AccessibilityService) {
                 if (it.phase != phase) {
                     it.phase = phase
                     wakeOrb()
+                    // A quick springy pop shows the change of state.
+                    it.scaleX = 1.18f
+                    it.scaleY = 1.18f
+                    it.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).start()
                 }
             }
         }
