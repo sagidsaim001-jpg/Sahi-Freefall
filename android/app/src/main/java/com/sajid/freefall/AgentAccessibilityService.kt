@@ -12,7 +12,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Path
+import android.view.Display
+import java.io.ByteArrayOutputStream
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -465,6 +468,52 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
             val now = SystemClock.uptimeMillis()
             if (now - start > 1_500 || now - maxOf(lastEventAt, start) > 250) return
             delay(50)
+        }
+    }
+
+    /**
+     * Mirrors Skydive Android: AccessibilityService captures the visible display directly,
+     * so Gemini Live can see the TV without requiring a separate MediaProjection prompt.
+     * Password-entry screens are never captured.
+     */
+    suspend fun captureLiveFrame(): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || rootInActiveWindow == null || hasPasswordField()) return null
+        return suspendCancellableCoroutine { continuation ->
+            try {
+                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback() {
+                    override fun onSuccess(screenshot: ScreenshotResult) {
+                        val buffer = screenshot.hardwareBuffer
+                        val jpeg = try {
+                            val hardware = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                            val full = hardware?.copy(Bitmap.Config.ARGB_8888, false)
+                            if (full == null) {
+                                null
+                            } else {
+                                val scale = minOf(1f, 768f / maxOf(full.width, full.height))
+                                val small = if (scale < 1f) {
+                                    Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true)
+                                } else full
+                                val output = ByteArrayOutputStream()
+                                small.compress(Bitmap.CompressFormat.JPEG, 60, output)
+                                if (small !== full) small.recycle()
+                                full.recycle()
+                                output.toByteArray()
+                            }
+                        } catch (_: Exception) {
+                            null
+                        } finally {
+                            buffer.close()
+                        }
+                        if (continuation.isActive) continuation.resume(jpeg)
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                })
+            } catch (_: Exception) {
+                if (continuation.isActive) continuation.resume(null)
+            }
         }
     }
 
