@@ -328,7 +328,7 @@ class AgentController(private val context: Context) {
     private val offline get() = _state.value.offline
     private val earMode get() = TvListening.usesRecogniser(tv, offline)
 
-    private val network = NetworkMonitor(context) { onConnectivity(it) }
+    private val network = NetworkMonitor(context, lenient = tv) { onConnectivity(it) }
     private val ear = OfflineEar(context, ::onEarHeard, { _level.value = it }, ::onEarFailed)
     private var speechJob: Job? = null
 

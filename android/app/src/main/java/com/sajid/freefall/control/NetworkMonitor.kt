@@ -8,7 +8,12 @@ import android.os.Handler
 import android.os.Looper
 
 /** Reports whether the internet is reachable, as Android itself judges it. */
-class NetworkMonitor(context: Context, private val onChange: (Boolean) -> Unit) {
+class NetworkMonitor(
+    context: Context,
+    /** A TV often cannot reach Google's check server, so Android never marks its working Wi-Fi as validated. */
+    private val lenient: Boolean = false,
+    private val onChange: (Boolean) -> Unit,
+) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     /** A move from Wi-Fi to mobile data drops the network briefly, so offline is only reported if it lasts. */
@@ -33,7 +38,7 @@ class NetworkMonitor(context: Context, private val onChange: (Boolean) -> Unit) 
 
     private fun usable(capabilities: NetworkCapabilities) =
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            (lenient || capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
 
     /** Starts watching and returns false only when there is no network at all right now. */
     fun start(): Boolean = runCatching {
