@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
@@ -225,7 +226,6 @@ class OverlayController(private val service: AccessibilityService) {
             runCatching { windows.updateViewLayout(view, p) }
         }
         panel?.let { current ->
-            if (tv) current.params.width = panelWidth()
             runCatching { windows.updateViewLayout(current.root, current.params) }
         }
     }
@@ -235,7 +235,7 @@ class OverlayController(private val service: AccessibilityService) {
     private inner class Panel(
         val root: LinearLayout,
         val params: WindowManager.LayoutParams,
-        private val icon: OrbView,
+        private val icon: (OrbPhase) -> Unit,
         private val title: TextView,
         private val detail: TextView,
         private val mic: TextView,
@@ -286,12 +286,13 @@ class OverlayController(private val service: AccessibilityService) {
             } else if (busyNow) {
                 wake(keepOpen = true)
             }
-            icon.phase = phase
+            icon(phase)
             title.text = if (state.offline) "Offline · ${phase.label}" else phase.label
             detail.text = state.error
                 ?: state.transcript.takeIf { it.isNotEmpty() && phase != OrbPhase.COMPLETED && state.reply.isEmpty() }?.let { "“$it”" }
                 ?: state.reply.takeIf { it.isNotEmpty() }
                 ?: state.status
+            if (tv) title.text = tvLine(state, phase)
             mic.text = if (!tv) "● " else if (state.micOn) "● Mic on" else "○ Mic off"
             if (!tv) mic.visibility = if (state.micOn) View.VISIBLE else View.GONE
             mic.setTextColor(if (state.micOn) Color.rgb(244, 63, 94) else Color.rgb(138, 155, 190))
@@ -367,7 +368,7 @@ class OverlayController(private val service: AccessibilityService) {
 
         val p = params(WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         p.y = dp(8)
-        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton, listOf(pill, detail, openButton)))
+        return attach(root, p, Panel(root, p, { icon.phase = it }, title, detail, mic, stopButton, openButton, listOf(pill, detail, openButton)))
     }
 
     private fun attach(root: LinearLayout, p: WindowManager.LayoutParams, built: Panel): Panel? {
@@ -380,6 +381,46 @@ class OverlayController(private val service: AccessibilityService) {
         return built.also { panel = it }
     }
 
+    /** The one line of the compact TV pill. */
+    private fun tvLine(state: UiState, phase: OrbPhase): String = when {
+        state.error != null -> state.error
+        state.reply.isNotEmpty() -> state.reply
+        state.transcript.isNotEmpty() && phase != OrbPhase.COMPLETED -> "\u201C${state.transcript}\u201D"
+        phase == OrbPhase.LISTENING -> "Listening\u2026"
+        phase == OrbPhase.COMPLETED -> "Done"
+        else -> phase.label
+    }
+
+    private fun pillBackground(): LayerDrawable {
+        fun pill(vararg colors: Int, alpha: Int = 255) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+            cornerRadius = dp(40).toFloat()
+            this.alpha = alpha
+        }
+        val glow = pill(Color.rgb(34, 211, 238), Color.rgb(59, 130, 246), Color.rgb(168, 85, 247), alpha = 70)
+        val border = pill(Color.rgb(34, 211, 238), Color.rgb(59, 130, 246), Color.rgb(168, 85, 247))
+        val body = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(14, 22, 52), Color.rgb(6, 10, 28))).apply {
+            cornerRadius = dp(40).toFloat()
+        }
+        return LayerDrawable(arrayOf(glow, border, body)).apply {
+            setLayerInset(1, dp(3), dp(3), dp(3), dp(3))
+            setLayerInset(2, dp(5), dp(5), dp(5), dp(5))
+        }
+    }
+
+    private fun stopBackground(focused: Boolean): LayerDrawable {
+        val disc = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.rgb(239, 31, 74))
+            setStroke(dp(if (focused) 3 else 2), if (focused) Color.WHITE else Color.rgb(255, 120, 150))
+        }
+        val square = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = dp(3).toFloat()
+        }
+        return LayerDrawable(arrayOf(disc, square)).apply { setLayerInset(1, dp(14), dp(14), dp(14), dp(14)) }
+    }
+
+    /** Small pill at the top centre of a TV: mic badge, one line of text, moving bars, a divider and a round red stop. */
     private fun addTvPanel(): Panel? {
         val controller = JarvisApp.controller(service)
         val root = object : LinearLayout(service) {
@@ -393,40 +434,60 @@ class OverlayController(private val service: AccessibilityService) {
         }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = background(Color.argb(242, 12, 18, 34), Color.rgb(34, 211, 238))
+            setPadding(dp(10), dp(8), dp(12), dp(8))
+            background = pillBackground()
         }
-        val icon = newOrb()
-        root.addView(icon, LinearLayout.LayoutParams(orbSize, orbSize))
-        val column = LinearLayout(service).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(8), 0)
+        val badge = MicBadge(service)
+        root.addView(badge, LinearLayout.LayoutParams(dp(52), dp(52)))
+        val title = TextView(service).apply {
+            textSize = 19f
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            minWidth = dp(120)
+            maxWidth = dp(300)
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(10), 0, dp(8), 0)
         }
-        val title = label(16f, Color.WHITE)
-        val detail = label(13f, Color.rgb(196, 210, 240)).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.START
+        root.addView(title, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val bars = WaveBars(service)
+        root.addView(bars, LinearLayout.LayoutParams(dp(54), dp(32)))
+        val divider = View(service).apply { setBackgroundColor(Color.argb(90, 255, 255, 255)) }
+        root.addView(divider, LinearLayout.LayoutParams(dp(1), dp(30)).apply { setMargins(dp(14), 0, dp(14), 0) })
+        val stopButton = Button(service).apply {
+            background = stopBackground(false)
+            minWidth = 0
+            minHeight = 0
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            stateListAnimator = null
+            contentDescription = "Stop"
+            setOnFocusChangeListener { view, focused ->
+                view.background = stopBackground(focused)
+                view.scaleX = if (focused) 1.1f else 1f
+                view.scaleY = view.scaleX
+            }
+            setOnClickListener { controller.stopByUser() }
         }
-        val mic = label(11f, Color.rgb(138, 155, 190))
-        column.addView(title)
-        column.addView(detail)
-        column.addView(mic)
-        root.addView(column, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val buttons = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
-        val stopButton = button("■ Stop", Color.rgb(176, 32, 56)) { controller.stopByUser() }
+        root.addView(stopButton, LinearLayout.LayoutParams(dp(46), dp(46)))
         val openButton = button("Open app", Color.rgb(55, 65, 90)) {
             controller.stopByUser()
             runCatching { service.startActivity(Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
         openButton.visibility = View.GONE
-        buttons.addView(stopButton, LinearLayout.LayoutParams(dp(if (tv) 150 else 92), dp(48)))
-        buttons.addView(openButton, LinearLayout.LayoutParams(dp(if (tv) 150 else 92), dp(48)).apply { topMargin = dp(6) })
-        root.addView(buttons)
+        root.addView(openButton, LinearLayout.LayoutParams(dp(130), dp(40)).apply { leftMargin = dp(10) })
 
-        val p = params(panelWidth(), if (tv) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        p.x = if (tv) dp(32) else 0
-        p.y = dp(if (tv) 32 else 8)
-        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton))
+        // Not shown on TV any more; the Panel still writes to them.
+        val detail = TextView(service)
+        val mic = TextView(service)
+        val onPhase: (OrbPhase) -> Unit = {
+            badge.phase = it
+            bars.active = it == OrbPhase.LISTENING
+        }
+        val p = params(WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        p.x = 0
+        p.y = dp(20)
+        return attach(root, p, Panel(root, p, onPhase, title, detail, mic, stopButton, openButton))
     }
 
     private fun removePanel() {
