@@ -418,19 +418,32 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     override fun home() = performGlobalAction(GLOBAL_ACTION_HOME)
 
     override fun installedApps(): List<AppInfo> {
-        // Many TV apps only declare a Leanback launcher, so both lists are read.
+        // On TV prefer Leanback entries, then merge ordinary launcher entries without losing TV labels.
         val phone = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val tv = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-        return (packageManager.queryIntentActivities(phone, PackageManager.MATCH_ALL) +
-            packageManager.queryIntentActivities(tv, PackageManager.MATCH_ALL))
+        val onTv = com.sajid.freefall.agent.isTv(this)
+        val activities = if (onTv) {
+            packageManager.queryIntentActivities(tv, PackageManager.MATCH_ALL) +
+                packageManager.queryIntentActivities(phone, PackageManager.MATCH_ALL)
+        } else {
+            packageManager.queryIntentActivities(phone, PackageManager.MATCH_ALL) +
+                packageManager.queryIntentActivities(tv, PackageManager.MATCH_ALL)
+        }
+        return activities
             .map { AppInfo(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
             .distinctBy { it.packageName }
     }
 
     // An enabled accessibility service is allowed to start activities from the background.
     override fun launch(packageName: String): Boolean {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-            ?: packageManager.getLeanbackLaunchIntentForPackage(packageName) ?: return false
+        val onTv = com.sajid.freefall.agent.isTv(this)
+        val intent = if (onTv) {
+            packageManager.getLeanbackLaunchIntentForPackage(packageName)
+                ?: packageManager.getLaunchIntentForPackage(packageName)
+        } else {
+            packageManager.getLaunchIntentForPackage(packageName)
+                ?: packageManager.getLeanbackLaunchIntentForPackage(packageName)
+        } ?: return false
         return start(intent)
     }
 
