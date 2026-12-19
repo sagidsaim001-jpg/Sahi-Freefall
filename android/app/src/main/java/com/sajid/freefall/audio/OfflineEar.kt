@@ -29,6 +29,9 @@ class OfflineEar(
     private var faults = 0
     private var onDevice = false
 
+    /** False on a TV that is online: the normal recogniser (like Saji Voice), not the on-device one. */
+    var preferOffline = true
+
     var running = false
         private set
 
@@ -36,7 +39,7 @@ class OfflineEar(
     private val watchdog = Runnable { fault() }
 
     fun start() {
-        onDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        onDevice = preferOffline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(context)) {
             onFailed(UNAVAILABLE)
             return
@@ -88,14 +91,16 @@ class OfflineEar(
             }
             recognizer = built
             built.setRecognitionListener(Listener(generation))
-            built.startListening(
-                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGES[language])
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                    .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName),
-            )
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGES[language])
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            if (preferOffline) request.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            else request
+                .putExtra("android.speech.extras.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS", 1500L)
+                .putExtra("android.speech.extras.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS", 1200L)
+            built.startListening(request)
             alive()
         } catch (_: Exception) {
             fault()
@@ -109,7 +114,7 @@ class OfflineEar(
 
     private fun fault() {
         if (!running) return
-        if (++faults > 5) fail("Offline speech service baar baar band ho rahi hai. Mic dobara on karein.")
+        if (++faults > 5) fail(if (preferOffline) "Offline speech service baar baar band ho rahi hai. Mic dobara on karein." else NO_MIC)
         else schedule(800)
     }
 
@@ -123,7 +128,7 @@ class OfflineEar(
             }
             else -> {
                 language = 0
-                fail(NO_PACK)
+                fail(if (preferOffline) NO_PACK else NO_MIC)
             }
         }
     }
@@ -167,18 +172,22 @@ class OfflineEar(
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail("Microphone ki permission chahiye.")
                 // Network, server, or (12 and 13) a language this device cannot do offline.
-                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, 12, 13 -> nextLanguage()
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                    if (preferOffline) nextLanguage() else fail(NO_NET)
+                12, 13 -> nextLanguage()
                 else -> fault()
             }
         }
     }
 
-    private companion object {
+    companion object {
         /** Hindi first: it also writes English command words, which the parsers understand. */
-        val LANGUAGES = listOf("hi-IN", "en-IN", "en-US", "ur-PK")
-        const val SILENT_SERVICE_MS = 20_000L
+        private val LANGUAGES = listOf("hi-IN", "en-IN", "en-US", "ur-PK")
+        private const val SILENT_SERVICE_MS = 20_000L
         const val UNAVAILABLE = "Is device par offline speech recognition nahi hai."
-        const val NO_PACK = "Offline speech pack nahi mila. Internet on karke Google ki voice settings mein " +
+        const val NO_MIC = "TV has no microphone for apps. TV ya remote ka mic app ko nahi mil raha: SAiM ko Microphone permission dein, ya doosra mic chunein."
+        private const val NO_NET = "Voice ke liye internet chahiye. Internet check karein."
+        private const val NO_PACK = "Offline speech pack nahi mila. Internet on karke Google ki voice settings mein " +
             "Offline speech recognition se Hindi ya English download karein."
     }
 }

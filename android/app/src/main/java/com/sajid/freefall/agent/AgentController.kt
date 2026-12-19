@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Handler
+import android.widget.Toast
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -68,6 +69,8 @@ data class UiState(
     val liveMode: Boolean = false,
     /** No internet: the phone itself listens, understands and answers. */
     val offline: Boolean = false,
+    /** A TV that is online hears with the speech recogniser, so no Gemini audio connection is needed to listen. */
+    val localEar: Boolean = false,
 ) {
     val phase: OrbPhase get() = OrbPhase.of(
         confirming = confirmation != null,
@@ -75,7 +78,7 @@ data class UiState(
         completed = completed,
         busy = busy,
         thinking = thinking,
-        micOn = micOn && (offline || connection == ConnectionState.Connected),
+        micOn = micOn && (offline || localEar || connection == ConnectionState.Connected),
     )
 }
 
@@ -107,6 +110,7 @@ class AgentController(private val context: Context) {
     @Volatile private var latestFrame: ByteArray? = null
     private var screenService: ScreenCaptureService? = null
     private var pendingText: String? = null
+    private var pressSeen = false
 
     private var confirmation: CompletableDeferred<Boolean>? = null
     private var stopLatch = false
@@ -267,7 +271,7 @@ class AgentController(private val context: Context) {
                 if (liveMode) endSession()
             }
         }
-        if (!offline && !ensureSession()) {
+        if (!earMode && !ensureSession()) {
             micWanted = false
             liveMode = false
             liveTimeout?.cancel()
@@ -289,7 +293,7 @@ class AgentController(private val context: Context) {
         }
         if (mic != null || ear.running) return
         audioFocus.hold()
-        if (offline) startEar() else startMic()
+        if (earMode) startEar() else startMic()
     }
 
     private fun startMic() {
@@ -320,20 +324,59 @@ class AgentController(private val context: Context) {
     // ---- offline ----
 
     private val offline get() = _state.value.offline
+    private val earMode get() = TvListening.usesRecogniser(tv, offline)
 
     private val network = NetworkMonitor(context) { onConnectivity(it) }
-    private val ear = OfflineEar(context, ::onOfflineHeard, { _level.value = it }, ::onEarFailed)
+    private val ear = OfflineEar(context, ::onEarHeard, { _level.value = it }, ::onEarFailed)
     private var speechJob: Job? = null
 
     private fun startEar() {
+        ear.preferOffline = TvListening.onDeviceOnly(offline)
         ear.start()
         if (!ear.running) return
-        _state.update { it.copy(micOn = true, error = null) }
-        refresh("Listening · Offline mode")
-        say("Offline mode.", show = false)
+        _state.update { it.copy(micOn = true, localEar = !offline, error = null) }
+        if (offline) {
+            refresh("Listening · Offline mode")
+            say("Offline mode.", show = false)
+        } else {
+            refresh("Listening…")
+        }
+    }
+
+    /** TV without a speech recogniser service: Android's own voice-input window, if the TV has one. */
+    private fun openSystemVoice(): Boolean = try {
+        context.startActivity(Intent(context, SystemVoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    /** The TV has nothing that can hear: say so on screen instead of failing silently. */
+    fun reportNoMic() {
+        fail(OfflineEar.NO_MIC)
+        _state.update { it.copy(error = OfflineEar.NO_MIC) }
+    }
+
+    /** What the recogniser heard. Online on a TV it goes the same way as typed text; offline, to the on-device brain. */
+    private fun onEarHeard(alternatives: List<String>) {
+        if (offline || confirmation != null) return onOfflineHeard(alternatives)
+        val text = alternatives.firstOrNull()?.trim().orEmpty()
+        if (text.isEmpty() || speaking || prompter.speaking) return
+        if (alternatives.any { CommandRouter.route(ScriptNormalizer.toRoman(it)) == LocalCommand.Stop }) {
+            quiet()
+            stopTask("Stopped by voice.")
+            if (liveMode || tracker != null) endSession()
+            return
+        }
+        tracker?.request(SystemClock.uptimeMillis())
+        submitText(ScriptNormalizer.toRoman(text))
     }
 
     private fun onEarFailed(message: String) {
+        if (tv && !offline && message == OfflineEar.UNAVAILABLE && openSystemVoice()) {
+            stopVoice()
+            return
+        }
         fail(message)
         stopVoice()
         _state.update { it.copy(error = message) }
@@ -391,13 +434,13 @@ class AgentController(private val context: Context) {
         pendingText = null
         _level.value = 0f
         _state.update {
-            it.copy(offline = !online, connection = ConnectionState.Disconnected, micOn = false, thinking = false, error = null)
+            it.copy(offline = !online, localEar = false, connection = ConnectionState.Disconnected, micOn = false, thinking = false, error = null)
         }
         refresh(if (online) "Online mode" else "Offline mode")
         if (wasHearing && micWanted) {
             context.getSystemService(NotificationManager::class.java)
                 .notify(Notifications.VOICE_ID, Notifications.voice(context, !online))
-            if (online) startMic() else startEar()
+            if (online && !tv) startMic() else startEar()
         }
         // Said aloud only while the person is using the assistant; otherwise the screen shows it.
         if (online && (micWanted || _state.value.interaction)) say("Online mode.", show = false)
@@ -485,7 +528,7 @@ class AgentController(private val context: Context) {
         if (wasOn) session?.send(GeminiProtocol.audioEnd())
         VoiceSessionService.stop(context)
         _level.value = 0f
-        _state.update { it.copy(micOn = false) }
+        _state.update { it.copy(micOn = false, localEar = false) }
         refresh("Microphone off.")
     }
 
@@ -533,7 +576,7 @@ class AgentController(private val context: Context) {
         // The independent five-minute deadline is the only automatic session end.
         if (liveMode) return
         val t = tracker ?: return
-        if (!current.offline && current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
+        if (!current.offline && !current.localEar && current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
             t.activity(now)
             return
         }
@@ -598,6 +641,10 @@ class AgentController(private val context: Context) {
         }
         return remote.onServiceKey(event) {
             log.add("remote_press", true, if (tracker != null || liveMode) "Remote button: ending session" else "Remote button: opening mic")
+            if (!pressSeen) {
+                pressSeen = true
+                Toast.makeText(context.applicationContext, "Remote button mila ✓", Toast.LENGTH_SHORT).show()
+            }
             if (tracker != null || liveMode) endSession() else openInteraction()
         }
     }

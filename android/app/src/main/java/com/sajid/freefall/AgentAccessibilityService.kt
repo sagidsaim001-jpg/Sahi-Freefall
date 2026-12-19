@@ -73,7 +73,8 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     fun updateKeyFiltering() {
         val info = serviceInfo ?: return
         val controller = JarvisApp.controller(this)
-        val wanted = controller.tv && controller.remote.needsFiltering
+        // On a TV the filter stays on (it is also declared in the config); only phones turn it off when unused.
+        val wanted = controller.tv || controller.remote.needsFiltering
         val flags = if (wanted) info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         else info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
         if (flags != info.flags) {
