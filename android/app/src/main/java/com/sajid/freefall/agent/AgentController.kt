@@ -299,6 +299,7 @@ class AgentController(private val context: Context) {
         }
         player()
         mic = MicCapture(
+            sources = if (tv) com.sajid.freefall.audio.MIC_SOURCES_TV else com.sajid.freefall.audio.MIC_SOURCES_PHONE,
             onChunk = { pcm, level ->
                 val s = session
                 main.post {
@@ -595,7 +596,10 @@ class AgentController(private val context: Context) {
                 return true
             }
         }
-        return remote.onServiceKey(event) { if (tracker != null || liveMode) endSession() else openInteraction() }
+        return remote.onServiceKey(event) {
+            log.add("remote_press", true, if (tracker != null || liveMode) "Remote button: ending session" else "Remote button: opening mic")
+            if (tracker != null || liveMode) endSession() else openInteraction()
+        }
     }
 
     fun renderOverlay() {
