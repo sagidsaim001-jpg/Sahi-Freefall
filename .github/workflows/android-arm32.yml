@@ -2,7 +2,7 @@ name: SAiM ARM32 APK Build
 
 on:
   push:
-    branches: [main, "feature/saji-jarvis-android"]
+    branches: [main, "feature/saji-jarvis-android", "fix/tv-voice-recognition-app-discovery"]
     paths:
       - "android/**"
       - ".github/workflows/android-arm32.yml"
