@@ -142,18 +142,23 @@ jobs:
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n saji-jarvis-arm32-apk -D out
           # The artifact keeps the debug/ and release/ folders, so find the files.
-          DEBUG_APK="$(find out -name app-debug.apk | head -n 1)"
-          test -s "$DEBUG_APK"
-          (cd "$(dirname "$DEBUG_APK")" && sha256sum -c app-debug.apk.sha256)
+          RELEASE_FILE="$(find out -name app-release.apk | head -n 1)"
+          DEBUG_FILE="$(find out -name app-debug.apk | head -n 1)"
+          test -s "$RELEASE_FILE"; test -s "$DEBUG_FILE"
+          (cd "$(dirname "$RELEASE_FILE")" && sha256sum -c app-release.apk.sha256)
+          (cd "$(dirname "$DEBUG_FILE")" && sha256sum -c app-debug.apk.sha256)
+          # The optimized release build is the main APK; the slower debug build is kept beside it.
           APK="SAiM-$GITHUB_RUN_NUMBER.apk"
-          mv "$DEBUG_APK" "out/$APK"
+          DEBUG="SAiM-$GITHUB_RUN_NUMBER-debug.apk"
+          mv "$RELEASE_FILE" "out/$APK"
+          mv "$DEBUG_FILE" "out/$DEBUG"
           TAG="saji-jarvis-$GITHUB_RUN_NUMBER"
-          # A re-run of the same build replaces the file instead of failing.
+          NOTES="SAiM Android ARM32. Main APK (optimized, package com.sajid.freefall) SHA-256: $(sha256sum "out/$APK" | cut -d' ' -f1). Debug APK (slower, package com.sajid.freefall.debug) SHA-256: $(sha256sum "out/$DEBUG" | cut -d' ' -f1)"
+          # A re-run of the same build replaces the files instead of failing.
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "out/$APK" -R "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" "out/$APK" "out/$DEBUG" -R "$GITHUB_REPOSITORY" --clobber
           else
             # Pre-release, so it never becomes the "latest" release of the desktop app.
-            gh release create "$TAG" "out/$APK" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-              --title "SAiM build $GITHUB_RUN_NUMBER" \
-              --notes "Android ARM32 APK. SHA-256: $(sha256sum "out/$APK" | cut -d' ' -f1)"
+            gh release create "$TAG" "out/$APK" "out/$DEBUG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "SAiM build $GITHUB_RUN_NUMBER" --notes "$NOTES"
           fi
