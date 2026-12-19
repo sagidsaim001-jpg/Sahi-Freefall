@@ -63,7 +63,7 @@ class Settings(private val context: Context) {
         set(v) = put("eco_animations", v)
     /** When on, SAiM answers only after one of the wake words is heard (or a deliberate tap). */
     var wakeWordEnabled: Boolean
-        get() = prefs.getBoolean("wake_word_enabled", true)
+        get() = prefs.getBoolean("wake_word_enabled", false)
         set(v) = put("wake_word_enabled", v)
     var wakeWords: String
         get() = prefs.getString("wake_words", null) ?: com.sajid.freefall.core.WakeWords.DEFAULTS.joinToString(", ")
