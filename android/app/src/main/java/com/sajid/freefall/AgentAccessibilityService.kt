@@ -418,15 +418,19 @@ class AgentAccessibilityService : AccessibilityService(), DeviceControl {
     override fun home() = performGlobalAction(GLOBAL_ACTION_HOME)
 
     override fun installedApps(): List<AppInfo> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        // Many TV apps only declare a Leanback launcher, so both lists are read.
+        val phone = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val tv = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+        return (packageManager.queryIntentActivities(phone, PackageManager.MATCH_ALL) +
+            packageManager.queryIntentActivities(tv, PackageManager.MATCH_ALL))
             .map { AppInfo(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
             .distinctBy { it.packageName }
     }
 
     // An enabled accessibility service is allowed to start activities from the background.
     override fun launch(packageName: String): Boolean {
-        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: packageManager.getLeanbackLaunchIntentForPackage(packageName) ?: return false
         return start(intent)
     }
 
