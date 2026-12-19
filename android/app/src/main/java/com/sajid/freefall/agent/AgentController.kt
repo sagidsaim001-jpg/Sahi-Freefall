@@ -247,6 +247,7 @@ class AgentController(private val context: Context) {
     fun startVoice() {
         if (micWanted) return
         micWanted = true
+        wake()
         stopLatch = false
         liveMode = true
         liveTimeout?.cancel()
@@ -427,10 +428,15 @@ class AgentController(private val context: Context) {
             if (stop && !refused) stopByUser() else answering.feed(if (refused) "cancel" else text, now)
             return
         }
+        val words = wakeWords()
+        if (settings.wakeWordEnabled && alternatives.any { words.heard(it) }) wake()
+        val stopping = alternatives.any { CommandRouter.route(ScriptNormalizer.toRoman(words.strip(it))) == LocalCommand.Stop }
+        // Background talk is ignored without a sound; Stop always works.
+        if (!stopping && !awake()) return
         tracker?.request(now)
         _state.update { it.copy(transcript = text, reply = "", error = null) }
         if (settings.learningEnabled && alternatives.any { teachShortcut(it) }) return
-        when (val intent = OfflineBrain.interpret(alternatives.map(shortcuts::apply), ::facts)) {
+        when (val intent = OfflineBrain.interpret(alternatives.map { shortcuts.apply(words.strip(it)) }, ::facts)) {
             is OfflineIntent.Answer -> say(intent.text)
             OfflineIntent.Unsupported -> say(OfflineBrain.CANNOT)
             is OfflineIntent.Act -> when (val command = intent.command) {
@@ -490,6 +496,7 @@ class AgentController(private val context: Context) {
         if (finishing?.isActive == true) endSession()
         val now = SystemClock.uptimeMillis()
         tracker = InteractionTracker(now)
+        wake()
         openedAt = now
         errorSince = 0L
         lastActionError = null
@@ -660,6 +667,7 @@ class AgentController(private val context: Context) {
     fun submitText(input: String) {
         val text = input.trim()
         if (text.isEmpty()) return
+        wake() // typed on purpose
         micIdle?.active(SystemClock.uptimeMillis())
         _state.update { it.copy(transcript = text, reply = "", error = null) }
         stopLatch = false
@@ -741,7 +749,7 @@ class AgentController(private val context: Context) {
                 tracker?.activity(SystemClock.uptimeMillis())
                 clearThinking()
                 sinceSpeech(Metric.FIRST_RESPONSE)
-                if (settings.voiceReplies && !(stopLatch && SystemClock.uptimeMillis() - stoppedAt < 1_500)) {
+                if (settings.voiceReplies && awake() && !(stopLatch && SystemClock.uptimeMillis() - stoppedAt < 1_500)) {
                     speaking = true
                     player().apply { speed = settings.speed }.play(event.pcm)
                 }
@@ -798,6 +806,20 @@ class AgentController(private val context: Context) {
         utterance = ""
     }
 
+    // ---- wake words ----
+
+    private var awakeUntil = 0L
+    private fun wake() { awakeUntil = SystemClock.uptimeMillis() + AWAKE_MS }
+    private fun wakeWords() = WakeWords(WakeWords.parse(settings.wakeWords))
+
+    /** True while SAiM may act: just started by the user, busy, asked a question, or a wake word was heard lately. */
+    private fun awake(): Boolean {
+        if (!settings.wakeWordEnabled) return true
+        val now = SystemClock.uptimeMillis()
+        if (confirmation != null || queue.isBusy) { awakeUntil = maxOf(awakeUntil, now + AWAKE_MS); return true }
+        return now < awakeUntil
+    }
+
     private fun onTranscript(piece: String) {
         micIdle?.active(SystemClock.uptimeMillis())
         if (speechStartedAt > 0 && firstSeen.add(Metric.TRANSCRIPT)) metrics.record(Metric.TRANSCRIPT, SystemClock.uptimeMillis() - speechStartedAt)
@@ -822,6 +844,7 @@ class AgentController(private val context: Context) {
         if (utterance.isEmpty()) _state.update { it.copy(reply = "") }
         utterance += piece
         _state.update { it.copy(transcript = utterance.trim()) }
+        if (settings.wakeWordEnabled && wakeWords().heard(utterance)) wake()
         val said = CommandRouter.normalize(utterance)
         if (hearingVideo) {
             // Nothing in the video's words is a command; only the request to stop listening counts.
@@ -833,7 +856,9 @@ class AgentController(private val context: Context) {
             return
         }
         if (settings.learningEnabled && teachShortcut(utterance)) return
-        val command = CommandRouter.route(shortcuts.apply(utterance))
+        val heardCommand = CommandRouter.route(shortcuts.apply(wakeWords().strip(utterance)))
+        // Stop always works; anything else needs a wake word first.
+        val command = if (heardCommand == LocalCommand.Stop || heardCommand == LocalCommand.Pause || awake()) heardCommand else null
         routeJob?.cancel()
         when {
             // Stop and pause act on the words themselves, before the model answers.
@@ -880,6 +905,10 @@ class AgentController(private val context: Context) {
                 else -> ToolResult.ok("Status.", queue.status() + ("recent" to log.recent(5).map { "${it.tool}: ${if (it.ok) "ok" else "failed"}" }))
             }
             respond(call, result)
+            return
+        }
+        if (!awake()) {
+            respond(call, ToolResult.fail("The wake word was not said, so this was background talk. Take no action and do not speak."))
             return
         }
         if (hearingVideo) {
@@ -1242,6 +1271,7 @@ class AgentController(private val context: Context) {
 
     private companion object {
         const val LIVE_SESSION_MS = 5 * 60 * 1000L
+        const val AWAKE_MS = 20_000L
         const val SPOKEN_OFFLINE = "local-offline-"
         val NO_SCREEN_CONTROL = setOf("set_volume", "media_control", "set_torch", "set_brightness")
         val READ_ONLY = setOf(

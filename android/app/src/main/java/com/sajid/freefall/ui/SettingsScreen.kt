@@ -170,6 +170,13 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             }
         }
 
+        Section("Wake words") {
+            Toggle("Answer only after a wake word", s.wakeWordEnabled, refresh) { s.wakeWordEnabled = it }
+            Hint("Mic khula ho to aas paas ki baat par SAiM kuch nahi karega, jab tak yeh lafz na suna jaye. Stop hamesha kaam karta hai. Yeh awaaz pehchan nahi, jo bhi lafz bole usay SAiM sunega. Komma se alag karein.")
+            var words by remember { mutableStateOf(s.wakeWords) }
+            OutlinedTextField(words, { words = it; s.wakeWords = it }, Modifier.fillMaxWidth(), label = { Text("Wake words") })
+        }
+
         Section("Learning brain") {
             Toggle("Remember successful task patterns on this device", s.learningEnabled, refresh) { s.learningEnabled = it }
             Hint("SAiM saves short, screened request labels and safe tool names only. It does not save typed text, screen contents, passwords or action arguments. Similar future requests can use these notes as hints, but SAiM must inspect the current screen and follow normal confirmations. This is local memory, not AI model training.")
