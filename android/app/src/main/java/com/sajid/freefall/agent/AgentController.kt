@@ -259,7 +259,7 @@ class AgentController(private val context: Context) {
         stopLatch = false
         liveMode = true
         liveTimeout?.cancel()
-        _state.update { it.copy(liveMode = true, error = null, status = "Listening · closes after 45 s without a command") }
+        _state.update { it.copy(liveMode = true, error = null, status = "Listening · closes after 40 s without a command") }
         val idle = MicIdle(SystemClock.uptimeMillis()).also { micIdle = it }
         liveTimeout = scope.launch {
             launch {
@@ -367,6 +367,7 @@ class AgentController(private val context: Context) {
         if (offline || confirmation != null) return onOfflineHeard(alternatives)
         val text = alternatives.firstOrNull()?.trim().orEmpty()
         if (text.isEmpty() || speaking || prompter.speaking) return
+        micIdle?.active(SystemClock.uptimeMillis())
         // The on-device brain first: it opens apps, scrolls, volume, time and so on without waiting for Gemini.
         val words = wakeWords()
         val local = OfflineBrain.interpret(alternatives.map { shortcuts.apply(words.strip(it)) }, ::facts)
@@ -592,6 +593,12 @@ class AgentController(private val context: Context) {
         // The independent five-minute deadline is the only automatic session end.
         if (liveMode && !tv) return
         val t = tracker ?: return
+        // On TV, don't let the short one-shot recogniser silence callback close the panel.
+        // Keep the first-command window open for the full 40 seconds.
+        if (tv && current.interaction && current.transcript.isBlank()) {
+            if (micIdle?.expired(now) == true) endSession()
+            return
+        }
         if (!current.offline && !current.localEar && current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
             t.activity(now)
             return
