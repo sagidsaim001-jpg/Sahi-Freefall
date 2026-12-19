@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,11 +54,11 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
     NeonBackground(animate = !eco) {
         BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
             val startSize = minOf(maxWidth * 0.60f, maxHeight * 0.285f, 250.dp)
-            val tight = maxHeight < 640.dp
+            val viewport = maxHeight
             Column(
-                Modifier.fillMaxSize().then(if (tight) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 26.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewport).padding(horizontal = 26.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (tight) Arrangement.spacedBy(18.dp) else Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.SpaceEvenly,
             ) {
                 Header(state, controller.settings.model, eco)
                 NeonStartButton(startSize) { if (hasMic(context)) turnOn(context, controller) else askMic() }
