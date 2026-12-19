@@ -3,6 +3,7 @@ package com.sajid.freefall.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,32 +49,44 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
     val askMic = rememberMicRequest { if (it) turnOn(context, controller) }
     val askScreen = rememberScreenRequest { }
 
-    Column(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B1330), Night, Night)))
-            .systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Header(state, controller.settings.model, controller.settings.ecoAnimations)
-        Spacer(Modifier.height(24.dp))
-        Button(
-            { if (hasMic(context)) turnOn(context, controller) else askMic() },
-            Modifier.size(200.dp), shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Night),
-        ) { Text("▶ Start", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
-        HomeButton("■ Off", Danger) { turnOff(controller) }
-        HomeButton(if (state.screenOn) "Stop screen share" else "🖥 Screen share", Electric) {
-            if (state.screenOn) controller.stopScreen() else askScreen()
+    val eco = controller.settings.ecoAnimations
+    NeonBackground(animate = !eco) {
+        BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
+            val startSize = minOf(maxWidth * 0.64f, 250.dp)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Header(state, controller.settings.model, eco)
+                Spacer(Modifier.height(10.dp))
+                NeonStartButton(startSize) { if (hasMic(context)) turnOn(context, controller) else askMic() }
+                Spacer(Modifier.height(6.dp))
+                NeonPill(
+                    "Off", PillIcon.STOP, listOf(Color(0xFFFF2D55), Color(0xFF9E0C32)), listOf(Color(0xFFFF6A8A), Color(0xFFFF2D55)),
+                    Modifier.fillMaxWidth(),
+                ) { turnOff(controller) }
+                NeonPill(
+                    if (state.screenOn) "Stop screen share" else "Screen share", PillIcon.SCREEN,
+                    listOf(Color(0xFF2E8BFF), Color(0xFF1C2CFF)), listOf(Color(0xFF7FE9FF), Color(0xFF3B6BFF)),
+                    Modifier.fillMaxWidth(),
+                ) { if (state.screenOn) controller.stopScreen() else askScreen() }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AccessibilityGlyph()
+                    Text(
+                        if (!state.screenControl) "Press Start, then turn on SAiM in Accessibility." else state.status,
+                        color = Color(0xFFC9D3EE), fontSize = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                }
+                state.error?.let { Card(Danger.copy(alpha = 0.14f)) { Text(it, color = Color(0xFFFFB4C0), fontSize = 13.sp) } }
+                Spacer(Modifier.height(6.dp))
+                NeonPill(
+                    "Settings", PillIcon.GEAR, emptyList(), listOf(NeonCyanEdge, Color(0xFF9B4DFF), NeonCyanEdge),
+                    Modifier.width(210.dp), height = 54.dp, fontSize = 20f, animatedBorder = true,
+                ) { openSettings() }
+                Spacer(Modifier.height(8.dp))
+            }
         }
-        Text(
-            if (!state.screenControl) "Press Start, then turn on SAiM in Accessibility. This is needed only once."
-            else state.status,
-            color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center,
-        )
-        state.error?.let { Card(Danger.copy(alpha = 0.14f)) { Text(it, color = Color(0xFFFFB4C0), fontSize = 13.sp) } }
-        Spacer(Modifier.height(32.dp))
-        TextButton(openSettings) { Text("⚙ Settings") }
     }
 
     state.confirmation?.let { request ->
@@ -87,14 +101,6 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
 }
 
 @Composable
-private fun HomeButton(text: String, color: Color, onClick: () -> Unit) {
-    Button(
-        onClick, Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(30.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
-    ) { Text(text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
-}
-
-@Composable
 private fun Header(state: UiState, model: String, eco: Boolean) {
     val (label, color) = when (val c = state.connection) {
         ConnectionState.Connected -> "Connected" to Mint
@@ -103,28 +109,30 @@ private fun Header(state: UiState, model: String, eco: Boolean) {
         is ConnectionState.Failed -> c.kind.title to Danger
         ConnectionState.Disconnected -> (if (state.offline) "No internet" else "Ready") to Muted
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("SAiM", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 3.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-                Spacer(Modifier.width(6.dp))
-                Text("$label · $model${if (eco) " · eco" else ""}", fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "SAiM",
+            style = TextStyle(
+                brush = Brush.horizontalGradient(listOf(Color(0xFF22E5F5), Color(0xFF3B8BFF), Color(0xFFB44DFF))),
+                fontSize = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp,
+            ),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(14.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(10.dp))
+            Text("$label · $model${if (eco) " · eco" else ""}", fontSize = 16.sp, color = Color(0xFFB7C3E4), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(2.dp))
+        ModeBadge(if (state.offline) "OFFLINE MODE" else "ONLINE MODE", if (state.offline) Amber else Color(0xFF2BFF6A))
+        if (state.micOn || state.screenOn) {
             Text(
-                if (state.offline) "OFFLINE MODE" else "ONLINE MODE",
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (state.offline) Amber else Mint,
+                listOfNotNull(
+                    "● MIC LIVE".takeIf { state.micOn },
+                    "● LIVE MODE · MAX 5 MIN".takeIf { state.liveMode },
+                    "● SCREEN SHARED".takeIf { state.screenOn },
+                ).joinToString("   "),
+                fontSize = 12.sp, color = Danger, fontWeight = FontWeight.Bold,
             )
-            if (state.micOn || state.screenOn) {
-                Text(
-                    listOfNotNull(
-                        "● MIC LIVE".takeIf { state.micOn },
-                        "● LIVE MODE · MAX 5 MIN".takeIf { state.liveMode },
-                        "● SCREEN SHARED".takeIf { state.screenOn },
-                    ).joinToString("   "),
-                    fontSize = 11.sp, color = Danger, fontWeight = FontWeight.Bold,
-                )
-            }
         }
     }
 }
@@ -133,3 +141,5 @@ private fun Header(state: UiState, model: String, eco: Boolean) {
 private fun Card(color: Color = Panel, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(color).padding(14.dp)) { content() }
 }
+
+private val NeonCyanEdge = Color(0xFF22E5F5)

@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -108,26 +109,41 @@ fun TvHome(controller: AgentController, openSettings: () -> Unit) {
     val askScreen = rememberScreenRequest { }
     LaunchedEffect(Unit) { runCatching { startFocus.requestFocus() } }
 
-    Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14204A), Night, Night)))
-            .padding(horizontal = 48.dp, vertical = 27.dp).verticalScroll(rememberScrollState()).testTag("tv-home"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("SAiM", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Cyan, letterSpacing = 6.sp)
-        Text(if (state.offline) "OFFLINE MODE" else "ONLINE MODE", fontSize = 20.sp, color = if (state.offline) Amber else Muted)
-        TvButton("▶ Start", Modifier.width(420.dp).focusRequester(startFocus), Color(0xFF0882A0)) {
-            if (hasMic(context)) start() else askMic()
+    NeonBackground(animate = !controller.settings.ecoAnimations) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp).verticalScroll(rememberScrollState()).testTag("tv-home"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "SAiM",
+                style = TextStyle(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFF22E5F5), Color(0xFF3B8BFF), Color(0xFFB44DFF))),
+                    fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 6.sp,
+                ),
+            )
+            ModeBadge(if (state.offline) "OFFLINE MODE" else "ONLINE MODE", if (state.offline) Amber else Color(0xFF2BFF6A))
+            NeonStartButton(220.dp, Modifier.focusRequester(startFocus)) {
+                if (hasMic(context)) start() else askMic()
+            }
+            NeonPill(
+                "Off", PillIcon.STOP, listOf(Color(0xFFFF2D55), Color(0xFF9E0C32)), listOf(Color(0xFFFF6A8A), Color(0xFFFF2D55)),
+                Modifier.width(460.dp),
+            ) { turnOff(controller) }
+            NeonPill(
+                if (state.screenOn) "Stop screen share" else "Screen share", PillIcon.SCREEN,
+                listOf(Color(0xFF2E8BFF), Color(0xFF1C2CFF)), listOf(Color(0xFF7FE9FF), Color(0xFF3B6BFF)),
+                Modifier.width(460.dp),
+            ) { if (state.screenOn) controller.stopScreen() else askScreen() }
+            Text(state.status, fontSize = 22.sp, textAlign = TextAlign.Center, color = Color(0xFFC9D3EE))
+            if (state.micOn) Text("● MIC LIVE", fontSize = 18.sp, color = Danger)
+            state.error?.let { Text(it, fontSize = 20.sp, color = Danger, textAlign = TextAlign.Center) }
+            if (!state.screenControl) Text("Press Start and turn on Accessibility. This is needed only once.", fontSize = 20.sp, color = Amber)
+            NeonPill(
+                "TV Settings", PillIcon.GEAR, emptyList(), listOf(Color(0xFF22E5F5), Color(0xFF9B4DFF), Color(0xFF22E5F5)),
+                Modifier.width(280.dp), height = 56.dp, animatedBorder = true,
+            ) { openSettings() }
         }
-        TvButton("■ Off", Modifier.width(420.dp), Color(0xFFB02038)) { turnOff(controller) }
-        TvButton(if (state.screenOn) "Stop screen share" else "🖥 Screen share", Modifier.width(420.dp)) {
-            if (state.screenOn) controller.stopScreen() else askScreen()
-        }
-        Text(state.status, fontSize = 22.sp, textAlign = TextAlign.Center)
-        if (state.micOn) Text("● MIC LIVE", fontSize = 18.sp, color = Danger)
-        state.error?.let { Text(it, fontSize = 20.sp, color = Danger, textAlign = TextAlign.Center) }
-        if (!state.screenControl) Text("Press Start and turn on Accessibility. This is needed only once.", fontSize = 20.sp, color = Amber)
-        TvButton("⚙ TV Settings", Modifier.width(420.dp)) { openSettings() }
     }
 }
 

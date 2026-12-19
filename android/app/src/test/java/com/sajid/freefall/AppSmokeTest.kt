@@ -42,9 +42,9 @@ class AppSmokeTest {
         // The live status line can legitimately change during lifecycle/accessibility updates.
         // Assert stable Home UI instead of requiring one transient status string.
         rule.onNodeWithText("SAiM").assertExists()
-        rule.onNodeWithText("▶ Start").assertExists()
-        rule.onNodeWithText("■ Off").assertExists()
-        press("⚙ Settings")
+        rule.onNodeWithText("Start").assertExists()
+        rule.onNodeWithText("Off").assertExists()
+        press("Settings")
         rule.onNodeWithText("AI configuration").assertExists()
     }
 }
