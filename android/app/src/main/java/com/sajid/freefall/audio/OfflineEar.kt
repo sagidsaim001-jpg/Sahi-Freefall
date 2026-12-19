@@ -36,6 +36,7 @@ class OfflineEar(
     var oneShot = false
     private var hold = false
     private var heardOnce = false
+    private var oneShotStartedAt = 0L
 
     var running = false
         private set
@@ -57,6 +58,7 @@ class OfflineEar(
         paused = false
         hold = false
         heardOnce = false
+        oneShotStartedAt = android.os.SystemClock.uptimeMillis()
         language = 0
         faults = 0
         listen()
@@ -161,6 +163,15 @@ class OfflineEar(
         onFailed(message)
     }
 
+    /** TV remote sessions keep waiting through recogniser silence until the 40-second window expires. */
+    private fun retryOneShotOrFail() {
+        if (android.os.SystemClock.uptimeMillis() - oneShotStartedAt < ONE_SHOT_IDLE_MS) {
+            schedule(250)
+        } else {
+            fail(NOTHING)
+        }
+    }
+
     private inner class Listener(private val mine: Int) : RecognitionListener {
         private val current get() = mine == generation
 
@@ -183,7 +194,7 @@ class OfflineEar(
             val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
             if (oneShot) {
                 drop()
-                if (heard.isEmpty() && !heardOnce) return fail(NOTHING)
+                if (heard.isEmpty() && !heardOnce) return retryOneShotOrFail()
                 hold = true
                 if (heard.isNotEmpty()) {
                     heardOnce = true
@@ -202,7 +213,7 @@ class OfflineEar(
                     faults = 0
                     if (oneShot) {
                         drop()
-                        if (!heardOnce) fail(NOTHING) else hold = true
+                        if (!heardOnce) retryOneShotOrFail() else hold = true
                     } else {
                         schedule(300)
                     }
@@ -228,6 +239,7 @@ class OfflineEar(
         private val ONLINE_LANGUAGES = listOf("en-IN", "hi-IN", "en-US", "ur-PK")
         private val OFFLINE_LANGUAGES = listOf("hi-IN", "en-IN", "en-US", "ur-PK")
         private const val SILENT_SERVICE_MS = 20_000L
+        private const val ONE_SHOT_IDLE_MS = 40_000L
         private const val MAX_FAULTS = 5
         const val UNAVAILABLE = "Is device par speech recognition service nahi hai."
         const val NO_MIC = "TV ka microphone app ko nahi mil raha. SAiM ko Microphone permission dein ya doosra mic chunein."
