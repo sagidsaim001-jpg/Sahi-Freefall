@@ -1,7 +1,7 @@
 package com.sajid.freefall.core
 
 /** Decides when an open microphone has waited long enough without a command. */
-class MicIdle(start: Long, private val limitMs: Long = 45_000) {
+class MicIdle(start: Long, private val limitMs: Long = 40_000) {
     private var last = start
 
     /** The user spoke, or SAiM is still working, speaking or asking. */
