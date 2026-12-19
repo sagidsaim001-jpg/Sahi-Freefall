@@ -242,8 +242,8 @@ fun NeonPill(
     fill: List<Color>,
     border: List<Color>,
     modifier: Modifier = Modifier,
-    height: Dp = 62.dp,
-    fontSize: Float = 20f,
+    height: Dp = 68.dp,
+    fontSize: Float = 22f,
     animatedBorder: Boolean = false,
     animate: Boolean = true,
     onClick: () -> Unit,
@@ -278,7 +278,7 @@ fun NeonPill(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val tint = if (icon == PillIcon.GEAR) NeonCyan else Color.White
-            Canvas(Modifier.size(height * 0.42f)) { drawPillIcon(icon, tint) }
+            Canvas(Modifier.size(height * 0.52f)) { drawPillIcon(icon, tint) }
             Text(label, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -310,7 +310,7 @@ private fun DrawScope.drawPillIcon(icon: PillIcon, tint: Color) {
 /** The small accessibility figure used next to the instruction text. */
 @Composable
 fun AccessibilityGlyph(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(40.dp)) {
+    Canvas(modifier.size(54.dp)) {
         val w = size.width
         val h = size.height
         val stroke = w * 0.1f

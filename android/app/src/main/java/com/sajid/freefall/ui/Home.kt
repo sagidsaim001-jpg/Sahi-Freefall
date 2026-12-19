@@ -52,16 +52,15 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
     val eco = controller.settings.ecoAnimations
     NeonBackground(animate = !eco) {
         BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
-            val startSize = minOf(maxWidth * 0.64f, 250.dp)
+            val startSize = minOf(maxWidth * 0.60f, maxHeight * 0.285f, 250.dp)
+            val tight = maxHeight < 640.dp
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 14.dp),
+                Modifier.fillMaxSize().then(if (tight) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 26.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = if (tight) Arrangement.spacedBy(18.dp) else Arrangement.SpaceBetween,
             ) {
                 Header(state, controller.settings.model, eco)
-                Spacer(Modifier.height(10.dp))
                 NeonStartButton(startSize) { if (hasMic(context)) turnOn(context, controller) else askMic() }
-                Spacer(Modifier.height(6.dp))
                 NeonPill(
                     "Off", PillIcon.STOP, listOf(Color(0xFFFF2D55), Color(0xFF9E0C32)), listOf(Color(0xFFFF6A8A), Color(0xFFFF2D55)),
                     Modifier.fillMaxWidth(),
@@ -75,16 +74,14 @@ fun Home(controller: AgentController, openSettings: () -> Unit) {
                     AccessibilityGlyph()
                     Text(
                         if (!state.screenControl) "Press Start, then turn on SAiM in Accessibility." else state.status,
-                        color = Color(0xFFC9D3EE), fontSize = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                        color = Color(0xFFC9D3EE), fontSize = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
                     )
                 }
                 state.error?.let { Card(Danger.copy(alpha = 0.14f)) { Text(it, color = Color(0xFFFFB4C0), fontSize = 13.sp) } }
-                Spacer(Modifier.height(6.dp))
                 NeonPill(
                     "Settings", PillIcon.GEAR, emptyList(), listOf(NeonCyanEdge, Color(0xFF9B4DFF), NeonCyanEdge),
-                    Modifier.width(210.dp), height = 54.dp, fontSize = 20f, animatedBorder = true,
+                    Modifier.width(210.dp), height = 60.dp, fontSize = 22f, animatedBorder = true,
                 ) { openSettings() }
-                Spacer(Modifier.height(8.dp))
             }
         }
     }
