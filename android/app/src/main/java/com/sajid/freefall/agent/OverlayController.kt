@@ -241,9 +241,51 @@ class OverlayController(private val service: AccessibilityService) {
         private val mic: TextView,
         private val stopButton: Button,
         private val openButton: Button,
+        /** Parts that slide away after a command, leaving only the round blob. Empty on TV. */
+        private val extras: List<View> = emptyList(),
     ) {
+        private var lastKey = ""
+        private val collapse = Runnable {
+            extras.forEach { v ->
+                v.animate().alpha(0f).translationY(-dp(6).toFloat()).setDuration(350).withEndAction { v.visibility = View.GONE }.start()
+            }
+        }
+        private val hide = Runnable { root.animate().alpha(0f).setDuration(500).start() }
+
+        /** Everything visible again; text goes after a few seconds and the blob after ten. */
+        private fun wake(keepOpen: Boolean) {
+            if (extras.isEmpty()) return
+            root.removeCallbacks(collapse)
+            root.removeCallbacks(hide)
+            root.animate().cancel()
+            root.alpha = 1f
+            extras.forEach { v ->
+                v.animate().cancel()
+                v.alpha = 1f
+                v.translationY = 0f
+                if (v !== openButton) v.visibility = View.VISIBLE
+            }
+            if (!keepOpen) {
+                root.postDelayed(collapse, TEXT_AFTER_MS)
+                root.postDelayed(hide, IDLE_AFTER_MS)
+            }
+        }
+
+        fun cancelTimers() {
+            root.removeCallbacks(collapse)
+            root.removeCallbacks(hide)
+        }
+
         fun update(state: UiState) {
             val phase = state.phase
+            val busyNow = state.busy || state.thinking || state.confirmation != null || state.error != null
+            val key = "${phase}|${state.transcript}|${state.reply}|${state.error}|${state.confirmation != null}"
+            if (key != lastKey) {
+                lastKey = key
+                wake(keepOpen = busyNow)
+            } else if (busyNow) {
+                wake(keepOpen = true)
+            }
             icon.phase = phase
             title.text = if (state.offline) "Offline · ${phase.label}" else phase.label
             detail.text = state.error
@@ -325,7 +367,7 @@ class OverlayController(private val service: AccessibilityService) {
 
         val p = params(WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         p.y = dp(8)
-        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton))
+        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton, listOf(pill, detail, openButton)))
     }
 
     private fun attach(root: LinearLayout, p: WindowManager.LayoutParams, built: Panel): Panel? {
@@ -384,10 +426,11 @@ class OverlayController(private val service: AccessibilityService) {
         val p = params(panelWidth(), if (tv) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         p.x = if (tv) dp(32) else 0
         p.y = dp(if (tv) 32 else 8)
-        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton))
+        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton, listOf(pill, detail, openButton)))
     }
 
     private fun removePanel() {
+        panel?.cancelTimers()
         remove(panel?.root)
         panel = null
     }
@@ -549,6 +592,7 @@ class OverlayController(private val service: AccessibilityService) {
 
     private companion object {
         const val IDLE_AFTER_MS = 10_000L
+        const val TEXT_AFTER_MS = 3_000L
         const val IDLE_ALPHA = 0.35f
     }
 }
