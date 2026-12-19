@@ -426,7 +426,7 @@ class OverlayController(private val service: AccessibilityService) {
         val p = params(panelWidth(), if (tv) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         p.x = if (tv) dp(32) else 0
         p.y = dp(if (tv) 32 else 8)
-        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton, listOf(pill, detail, openButton)))
+        return attach(root, p, Panel(root, p, icon, title, detail, mic, stopButton, openButton))
     }
 
     private fun removePanel() {
