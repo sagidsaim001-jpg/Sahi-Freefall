@@ -5,6 +5,7 @@
     android:accessibilityFlags="flagReportViewIds|flagRequestFilterKeyEvents"
     android:notificationTimeout="50"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:canPerformGestures="true"
     android:canRequestFilterKeyEvents="true"
     android:description="@string/accessibility_service_description" />
