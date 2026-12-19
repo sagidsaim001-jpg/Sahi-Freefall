@@ -45,7 +45,8 @@ class AppSmokeTest {
         rule.onNodeWithText("Start").assertExists()
         rule.onNodeWithText("Off").assertExists()
         press("Settings")
-        rule.onNodeWithText("AI configuration").assertExists()
+        press("AI configuration")
+        rule.onNodeWithText("Live model ID").assertExists()
     }
 }
 

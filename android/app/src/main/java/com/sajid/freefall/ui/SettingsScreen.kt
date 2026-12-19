@@ -1,5 +1,14 @@
 package com.sajid.freefall.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
@@ -54,6 +63,19 @@ import com.sajid.freefall.core.Metric
 import java.text.DateFormat
 import java.util.Date
 
+private enum class Cat(val title: String, val glyph: String, val hint: String) {
+    TV("SAiM TV settings", "📺", "Remote, mic button and TV options"),
+    CONTROLS("Controls", "⌨", "Type a command, quick controls"),
+    VOICE("Voice", "🎙", "Voice, wake words, background voice"),
+    AI("AI configuration", "✨", "Model, key and connection"),
+    SCREEN("Screen", "🖥", "Screen sharing and live vision"),
+    ASSISTANT("Assistant", "🫧", "Floating orb, keyboard, quick access"),
+    PERMS("Permissions", "🔐", "Microphone, accessibility, app info"),
+    BRAIN("Learning and agent", "🧠", "Memory, confirmations, task history"),
+    PERF("Performance", "⚡", "Memory, animation, battery"),
+    PRIVACY("Privacy", "🛡", "Clear history and saved settings"),
+}
+
 private val VOICES = listOf("Puck", "Charon", "Kore", "Fenrir", "Aoede")
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -69,6 +91,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
     var interval by remember(refresh) { mutableStateOf(s.frameIntervalMs) }
     var history by remember(refresh) { mutableStateOf(controller.log.recent(20)) }
     var note by remember { mutableStateOf("") }
+    var cat by rememberSaveable { mutableStateOf<Cat?>(null) }
     val askMic = rememberMicRequest { refresh++ }
     val askScreen = rememberScreenRequest { }
 
@@ -77,14 +100,34 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onBack) { Text("← Back") }
-            Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        BackHandler(enabled = cat != null) { cat = null }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton({ if (cat != null) cat = null else onBack() }) { Text("←", fontSize = 24.sp) }
+            Text(cat?.title ?: "Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        if (cat == null) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel)) {
+                val items = Cat.entries.filter { (it != Cat.TV || controller.tv) && (it != Cat.CONTROLS || !controller.tv) }
+                items.forEachIndexed { i, c ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) { cat = c }.padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(c.glyph, fontSize = 22.sp, modifier = Modifier.width(32.dp), textAlign = TextAlign.Center)
+                        Column(Modifier.weight(1f)) {
+                            Text(c.title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            Text(c.hint, fontSize = 12.sp, color = Muted)
+                        }
+                        Text("›", fontSize = 26.sp, color = Muted)
+                    }
+                    if (i < items.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 66.dp).height(1.dp).background(Color(0x22FFFFFF)))
+                }
+            }
         }
 
-        if (controller.tv) Section("SAiM TV SETTINGS") { TvSettings(controller) }
+        if (controller.tv && cat == Cat.TV) Section("SAiM TV SETTINGS") { TvSettings(controller) }
 
-        if (!controller.tv) {
+        if (!controller.tv && cat == Cat.CONTROLS) {
             Section("Controls") {
                 var typed by remember { mutableStateOf("") }
                 OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), placeholder = { Text("Type a command, e.g. YouTube kholo") })
@@ -93,12 +136,12 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             }
         }
 
-        Section("Background voice") {
+        if (cat == Cat.VOICE) Section("Background voice") {
             Toggle("Persistent Voice Mode (continue voice after screen locks)", s.persistentVoiceMode, refresh) { s.persistentVoiceMode = it }
             Hint("When enabled, a session you started can keep listening with Android's foreground notification. Screen sharing is automatically stopped when the display locks. Stop SAiM manually to end the session. Android may still stop background services.")
         }
 
-        Section("Keyboard shortcuts") {
+        if (cat == Cat.ASSISTANT) Section("Keyboard shortcuts") {
             OutlinedButton(onClick = {
                 context.startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) { Text("Enable SAiM Keyboard in Android settings") }
@@ -108,7 +151,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             Hint("Advanced shortcuts work only in a focused text editor while SAiM Keyboard is enabled and selected. Not every app supports every shortcut.")
         }
 
-        Section("Quick access") {
+        if (cat == Cat.ASSISTANT) Section("Quick access") {
             OutlinedButton(onClick = { requestSaimQuickTile(context) }) {
                 Text("Add SAiM to Quick Settings")
             }
@@ -118,7 +161,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             Hint("Quick Settings tile and widget start the SAiM voice session. Screen sharing still requires its separate Android consent.")
         }
 
-        Section("Floating assistant") {
+        if (cat == Cat.ASSISTANT) Section("Floating assistant") {
             Toggle("Show the floating SAiM orb over other apps", s.floatingOrb, refresh) {
                 s.floatingOrb = it
                 controller.renderOverlay()
@@ -129,12 +172,12 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             )
         }
 
-        Section("AI configuration") {
+        if (cat == Cat.AI) Section("AI configuration") {
             ConnectionForm(controller)
             Hint("Session: ${state.connection.javaClass.simpleName}. Tokens in current session: ${if (state.tokens > 0) state.tokens.toString() else "not reported yet"}.")
         }
 
-        Section("Voice") {
+        if (cat == Cat.VOICE) Section("Voice") {
             Hint("Changes apply to the next session.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VOICES.forEach { v -> FilterChip(voice == v, { voice = v; s.voice = v; controller.endSession() }, { Text(v) }) }
@@ -146,7 +189,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             OutlinedTextField(language, { language = it; s.language = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Language when Hinglish is off") })
         }
 
-        Section("Screen") {
+        if (cat == Cat.SCREEN) Section("Screen") {
             OutlinedButton({ if (state.screenOn) controller.stopScreen() else askScreen() }) {
                 Text(if (state.screenOn) "Stop screen sharing" else "Start screen sharing")
             }
@@ -157,7 +200,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             Toggle("Privacy mode: never upload password or banking screens (needs Accessibility)", s.privacyMode, refresh) { s.privacyMode = it }
         }
 
-        Section("Permissions") {
+        if (cat == Cat.PERMS) Section("Permissions") {
             Hint("Microphone: ${if (hasMic(context)) "allowed" else "not allowed"}")
             Hint("Accessibility: ${if (state.screenControl) "on" else "off"}")
             Hint("Screen sharing: ${if (state.screenOn) "active" else "off"}")
@@ -170,14 +213,14 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             }
         }
 
-        Section("Wake words") {
+        if (cat == Cat.VOICE) Section("Wake words") {
             Toggle("Answer only after a wake word", s.wakeWordEnabled, refresh) { s.wakeWordEnabled = it }
             Hint("Mic khula ho to aas paas ki baat par SAiM kuch nahi karega, jab tak yeh lafz na suna jaye. Stop hamesha kaam karta hai. Yeh awaaz pehchan nahi, jo bhi lafz bole usay SAiM sunega. Komma se alag karein.")
             var words by remember { mutableStateOf(s.wakeWords) }
             OutlinedTextField(words, { words = it; s.wakeWords = it }, Modifier.fillMaxWidth(), label = { Text("Wake words") })
         }
 
-        Section("Learning brain") {
+        if (cat == Cat.BRAIN) Section("Learning brain") {
             Toggle("Remember successful task patterns on this device", s.learningEnabled, refresh) { s.learningEnabled = it }
             Hint("SAiM saves short, screened request labels and safe tool names only. It does not save typed text, screen contents, passwords or action arguments. Similar future requests can use these notes as hints, but SAiM must inspect the current screen and follow normal confirmations. This is local memory, not AI model training.")
             Hint("Saved workflow patterns: ${controller.learning.count()}")
@@ -185,7 +228,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             OutlinedButton({ controller.clearLearning(); refresh++; note = "Learning memory cleared." }) { Text("Clear learning memory") }
         }
 
-        Section("Agent") {
+        if (cat == Cat.BRAIN) Section("Agent") {
             Toggle("Instant local commands (scroll, back, open…)", s.instantCommands, refresh) { s.instantCommands = it }
             Toggle("Confirm every action", s.confirmEveryAction, refresh) { s.confirmEveryAction = it }
             Hint("Sending, calling, buying, deleting, publishing and banking actions always ask first. Stop cancels the queue, silences speech and blocks further actions until you speak or type again.")
@@ -195,7 +238,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             history.forEach { Hint("${time.format(Date(it.time))}  ${if (it.ok) "✓" else "✕"}  ${it.note}") }
         }
 
-        Section("Performance") {
+        if (cat == Cat.PERF) Section("Performance") {
             Toggle("Low-memory mode (smaller frames)", s.lowMemory, refresh) { s.lowMemory = it }
             Toggle("Battery-saving animation", s.ecoAnimations, refresh) { s.ecoAnimations = it }
             Toggle("Higher frame quality", s.highQualityFrames, refresh) { s.highQualityFrames = it }
@@ -215,7 +258,7 @@ fun SettingsScreen(controller: AgentController, onBack: () -> Unit) {
             TextButton({ refresh++ }) { Text("Refresh") }
         }
 
-        Section("Privacy") {
+        if (cat == Cat.PRIVACY) Section("Privacy") {
             OutlinedButton({ controller.clearHistory(); refresh++; note = "Session history cleared." }) { Text("Clear session history and task logs") }
             OutlinedButton({ controller.clearConfiguration(); refresh++; note = "Saved configuration and API key deleted." }) { Text("Clear saved configuration") }
             if (note.isNotEmpty()) Hint(note)
