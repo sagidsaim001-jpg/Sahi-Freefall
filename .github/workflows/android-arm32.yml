@@ -141,9 +141,12 @@ jobs:
         run: |
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n saji-jarvis-arm32-apk -D out
-          (cd out && sha256sum -c app-debug.apk.sha256)
+          # The artifact keeps the debug/ and release/ folders, so find the files.
+          DEBUG_APK="$(find out -name app-debug.apk | head -n 1)"
+          test -s "$DEBUG_APK"
+          (cd "$(dirname "$DEBUG_APK")" && sha256sum -c app-debug.apk.sha256)
           APK="SAiM-$GITHUB_RUN_NUMBER.apk"
-          mv out/app-debug.apk "out/$APK"
+          mv "$DEBUG_APK" "out/$APK"
           TAG="saji-jarvis-$GITHUB_RUN_NUMBER"
           # A re-run of the same build replaces the file instead of failing.
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
