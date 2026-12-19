@@ -12,7 +12,7 @@ object AppMatcher {
 
     private fun cleanName(name: String): String {
         val n = name.lowercase().replace(Regex("[.!?,]"), "").trim().replace(Regex("\\s+"), " ")
-        val withoutLead = n.replace(Regex("^(?:(?:mujhe|zara|please|plz|saji|ab|phir|fir|open|launch|start| kholo) )+"), "")
+        val withoutLead = n.replace(Regex("^(?:(?:mujhe|zara|please|plz|saji|ab|phir|fir|open|launch|start) )+"), "")
         return withoutLead.replace(Regex("(?:(?:^| )(?:app|application|wali|wala|ko))+$"), "").trim()
     }
 
