@@ -380,7 +380,7 @@ class AgentController(private val context: Context) {
     }
 
     private fun onEarFailed(message: String) {
-        if (tv && !offline && message == OfflineEar.UNAVAILABLE && openSystemVoice()) {
+        if (tv && !offline && message in setOf(OfflineEar.UNAVAILABLE, OfflineEar.NO_NET) && openSystemVoice()) {
             stopVoice()
             return
         }
