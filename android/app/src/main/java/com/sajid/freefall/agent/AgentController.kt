@@ -112,6 +112,7 @@ class AgentController(private val context: Context) {
     private var screenService: ScreenCaptureService? = null
     private var pendingText: String? = null
     private var pressSeen = false
+    private var ranAction = false
 
     private var confirmation: CompletableDeferred<Boolean>? = null
     private var stopLatch = false
@@ -333,6 +334,7 @@ class AgentController(private val context: Context) {
 
     private fun startEar() {
         ear.preferOffline = TvListening.onDeviceOnly(offline)
+        ear.oneShot = tv
         ear.start()
         if (!ear.running) return
         _state.update { it.copy(micOn = true, localEar = !offline, error = null) }
@@ -363,6 +365,10 @@ class AgentController(private val context: Context) {
         if (offline || confirmation != null) return onOfflineHeard(alternatives)
         val text = alternatives.firstOrNull()?.trim().orEmpty()
         if (text.isEmpty() || speaking || prompter.speaking) return
+        // The on-device brain first: it opens apps, scrolls, volume, time and so on without waiting for Gemini.
+        val words = wakeWords()
+        val local = OfflineBrain.interpret(alternatives.map { shortcuts.apply(words.strip(it)) }, ::facts)
+        if (local !is OfflineIntent.Unsupported) return onOfflineHeard(alternatives)
         if (alternatives.any { CommandRouter.route(ScriptNormalizer.toRoman(it)) == LocalCommand.Stop }) {
             quiet()
             stopTask("Stopped by voice.")
@@ -482,8 +488,14 @@ class AgentController(private val context: Context) {
         _state.update { it.copy(transcript = text, reply = "", error = null) }
         if (settings.learningEnabled && alternatives.any { teachShortcut(it) }) return
         when (val intent = OfflineBrain.interpret(alternatives.map { shortcuts.apply(words.strip(it)) }, ::facts)) {
-            is OfflineIntent.Answer -> say(intent.text)
-            OfflineIntent.Unsupported -> say(OfflineBrain.CANNOT)
+            is OfflineIntent.Answer -> {
+                say(intent.text)
+                tracker?.let { it.replyText(intent.text, now); it.turnComplete(now) }
+            }
+            OfflineIntent.Unsupported -> {
+                say(OfflineBrain.CANNOT)
+                tracker?.turnComplete(now)
+            }
             is OfflineIntent.Act -> when (val command = intent.command) {
                 LocalCommand.Stop -> {
                     quiet()
@@ -546,6 +558,7 @@ class AgentController(private val context: Context) {
         errorSince = 0L
         lastActionError = null
         declined = false
+        ranAction = false
         stopLatch = false
         utterance = ""
         reply = ""
@@ -575,7 +588,7 @@ class AgentController(private val context: Context) {
         }
         // Continuous Live mode deliberately ignores one-shot idle/turn-complete rules.
         // The independent five-minute deadline is the only automatic session end.
-        if (liveMode) return
+        if (liveMode && !tv) return
         val t = tracker ?: return
         if (!current.offline && !current.localEar && current.connection != ConnectionState.Connected && now - openedAt < 20_000) {
             t.activity(now)
@@ -602,10 +615,12 @@ class AgentController(private val context: Context) {
         stopVoice()
         val failure = lastActionError
         val summary = if (declined) "Action cancelled." else "Done."
+        val spoken = failure == null && !declined && ranAction && tv
         if (failure == null) _state.update { it.copy(completed = true, thinking = false, status = summary) }
         else fail(failure)
+        if (spoken) say("Kaam pura ho gaya.")
         finishing = scope.launch {
-            delay(if (failure == null) 1_200L else 4_000L)
+            delay(if (failure != null) 4_000L else if (spoken) 2_800L else 1_200L)
             endSession()
         }
     }
@@ -1020,6 +1035,8 @@ class AgentController(private val context: Context) {
             learning.remember(_state.value.transcript, call.name)
         }
         tracker?.activity(SystemClock.uptimeMillis())
+        if (call.name !in READ_ONLY && result.ok) ranAction = true
+        if (call.id.startsWith(SPOKEN_OFFLINE)) tracker?.turnComplete(SystemClock.uptimeMillis())
         if (call.name !in READ_ONLY) lastActionError = if (result.ok || declined) null else result.message
         if (call.id.startsWith("local-")) {
             val key = actionKey(call.name, call.args)
@@ -1137,7 +1154,7 @@ class AgentController(private val context: Context) {
             buffer.reopen(Long.MAX_VALUE)
             ear.pause()
             if (settings.voiceReplies) prompter.say(question)
-            ear.resume()
+            ear.resume(force = true)
             utterance = ""
             buffer.reopen(SystemClock.uptimeMillis() + 300)
         }

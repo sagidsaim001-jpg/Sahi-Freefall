@@ -32,6 +32,11 @@ class OfflineEar(
     /** False on a TV that is online: the normal recogniser (like Saji Voice), not the on-device one. */
     var preferOffline = true
 
+    /** TV: one request per button press. Listens once, then stays quiet (no repeated start sound) until asked again. */
+    var oneShot = false
+    private var hold = false
+    private var heardOnce = false
+
     var running = false
         private set
 
@@ -46,6 +51,8 @@ class OfflineEar(
         }
         running = true
         paused = false
+        hold = false
+        heardOnce = false
         faults = 0
         listen()
     }
@@ -56,9 +63,12 @@ class OfflineEar(
         drop()
     }
 
-    fun resume() {
+    /** [force] listens again even in one-shot mode (for a Yes/No answer). */
+    fun resume(force: Boolean = false) {
         if (!running || !paused) return
         paused = false
+        if (hold && !force) return
+        hold = false
         schedule(200)
     }
 
@@ -158,6 +168,16 @@ class OfflineEar(
             if (!current) return
             faults = 0
             val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            if (oneShot) {
+                drop()
+                if (heard.isEmpty() && !heardOnce) return fail(NOTHING)
+                hold = true
+                if (heard.isNotEmpty()) {
+                    heardOnce = true
+                    onHeard(heard)
+                }
+                return
+            }
             // Scheduled first: the handler may pause or stop listening, which cancels this.
             schedule(300)
             if (heard.isNotEmpty()) onHeard(heard)
@@ -168,7 +188,12 @@ class OfflineEar(
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                     faults = 0
-                    schedule(300)
+                    if (oneShot) {
+                        drop()
+                        if (!heardOnce) fail(NOTHING) else hold = true
+                    } else {
+                        schedule(300)
+                    }
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail("Microphone ki permission chahiye.")
                 // Network, server, or (12 and 13) a language this device cannot do offline.
@@ -186,6 +211,7 @@ class OfflineEar(
         private const val SILENT_SERVICE_MS = 20_000L
         const val UNAVAILABLE = "Is device par offline speech recognition nahi hai."
         const val NO_MIC = "TV has no microphone for apps. TV ya remote ka mic app ko nahi mil raha: SAiM ko Microphone permission dein, ya doosra mic chunein."
+        private const val NOTHING = "Kuch sunai nahi diya. Button dobara dabakar bolein."
         private const val NO_NET = "Voice ke liye internet chahiye. Internet check karein."
         private const val NO_PACK = "Offline speech pack nahi mila. Internet on karke Google ki voice settings mein " +
             "Offline speech recognition se Hindi ya English download karein."
